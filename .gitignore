@@ -1,0 +1,7 @@
+
+.env
+node_modules/
+demo/target/
+**/__pycache__/
+
+demo/oracleJdk-21/

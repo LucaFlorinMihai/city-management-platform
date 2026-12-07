@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "city-management-mcp": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "${workspaceFolder}/.vscode/mcp_bridge.py"
+      ]
+    }
+  }
+}

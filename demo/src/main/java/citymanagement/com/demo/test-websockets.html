@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <title>Panou Notificări Live</title>
+    <!-- Încărcăm biblioteca STOMP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+    <h2>Panou Notificări Live (Cetățeni)</h2>
+    <div id="notificari" style="border: 1px solid black; padding: 10px; min-height: 100px;"></div>
+
+    <script>
+        // Conexiune directă la endpoint-ul nativ /ws de pe portul 8081
+        var ws = new WebSocket('ws://localhost:8081/ws');
+        var stompClient = Stomp.over(ws);
+
+        stompClient.connect({}, function (frame) {
+            console.log('Conectat cu succes: ' + frame);
+            
+            // Ne abonăm la topicul de incidente configurat în backend
+            stompClient.subscribe('/topic/incidents', function (message) {
+                var panou = document.getElementById('notificari');
+                panou.innerHTML += '<p style="color: blue; font-weight: bold;">🔔 ' + message.body + '</p>';
+            });
+        }, function (error) {
+            console.error('Eroare STOMP:', error);
+        });
+    </script>
+</body>
+</html>

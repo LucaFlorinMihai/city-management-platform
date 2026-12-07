@@ -1,0 +1,34 @@
+services:
+  spatial-ai-service:
+    build:
+      context: ./spatial-ai-service
+    container_name: cluj-spatial-ai
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  core-service:
+    build:
+      context: ./demo
+    container_name: cluj-core-backend
+    ports:
+      - "8081:8081"
+    environment:
+      - SPATIAL_AI_URL=http://spatial-ai-service:8000
+      - SPRING_DATASOURCE_URL=jdbc:sqlite:/app/data/smartcity.db
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+    volumes:
+      - ./demo/data:/app/data
+    depends_on:
+      - spatial-ai-service
+    restart: unless-stopped
+
+  frontend-web:
+    build:
+      context: ./frontend
+    container_name: cluj-web-gateway
+    ports:
+      - "5173:80"
+    depends_on:
+      - core-service
+    restart: unless-stopped
