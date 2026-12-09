@@ -72,10 +72,59 @@ const INTERVENTION_LABELS: Record<string, string> = {
   FINISHED: 'Finalizată',
 }
 
+const COLORS = {
+  canvas: '#eef2f6',
+  surface: '#ffffff',
+  surfaceSubtle: '#f8fafc',
+  navy: '#0f172a',
+  navyRaised: '#16213a',
+  text: '#0f172a',
+  textMuted: '#475569',
+  textSubtle: '#64748b',
+  border: '#e2e8f0',
+  primary: '#2563eb',
+  primaryHover: '#1d4ed8',
+  primarySoft: '#eff6ff',
+  success: '#059669',
+  successSoft: '#ecfdf5',
+  warning: '#d97706',
+  warningSoft: '#fffbeb',
+  progress: '#4f46e5',
+  progressSoft: '#eef2ff',
+  critical: '#e11d48',
+  criticalSoft: '#fff1f2',
+  amber: '#d97706',
+  amberSoft: '#fef3c7',
+  teal: '#0d9488',
+  tealSoft: '#ccfbf1',
+  indigo: '#4f46e5',
+  indigoSoft: '#e0e7ff',
+  emerald: '#059669',
+  emeraldSoft: '#d1fae5',
+} as const
+
 function statusColors(status: string) {
-  if (status === 'RESOLVED') return { bg: '#e2f4ed', text: '#0b6a58', dot: '#0f8a72' }
-  if (status === 'IN_PROGRESS') return { bg: '#e9edfb', text: '#384a89', dot: '#4b5fa5' }
-  return { bg: '#fff3d8', text: '#8c4b26', dot: '#df8e2e' }
+  if (status === 'RESOLVED') return { bg: COLORS.successSoft, text: '#047857', dot: COLORS.success }
+  if (status === 'IN_PROGRESS') return { bg: COLORS.progressSoft, text: '#3730a3', dot: COLORS.progress }
+  if (status === 'REJECTED') return { bg: COLORS.criticalSoft, text: '#be123c', dot: COLORS.critical }
+  return { bg: COLORS.warningSoft, text: '#92400e', dot: COLORS.warning }
+}
+
+function departmentColors(category?: string | null) {
+  const normalized = (category || '').toLocaleLowerCase('ro-RO')
+  if (/infrastruct|drum|strad|construct|trafic|route/.test(normalized)) {
+    return { bg: COLORS.amberSoft, text: '#92400e' }
+  }
+  if (/salub|mediu|deșeu|deseu|curăț|curat|recicl/.test(normalized)) {
+    return { bg: COLORS.tealSoft, text: '#0f766e' }
+  }
+  if (/ilumin|lamp|electric|energie/.test(normalized)) {
+    return { bg: COLORS.indigoSoft, text: '#4338ca' }
+  }
+  if (/spaț|spat|verde|parc|copac|arbor/.test(normalized)) {
+    return { bg: COLORS.emeraldSoft, text: '#047857' }
+  }
+  return { bg: COLORS.primarySoft, text: COLORS.primaryHover }
 }
 
 function formatShortDate(iso?: string) {
@@ -386,7 +435,7 @@ export default function App() {
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <View style={styles.brandIcon}>
-            <Activity size={18} color="#0f3b35" />
+            <Activity size={18} color="#ffffff" />
           </View>
           <View>
             <Text style={styles.brandTitle}>
@@ -419,17 +468,17 @@ export default function App() {
         <View style={styles.body}>
           <View style={styles.filterBox}>
             <View style={styles.searchRow}>
-              <Search size={16} color="#647a71" />
+              <Search size={16} color={COLORS.textSubtle} />
               <TextInput
                 style={styles.searchInput}
                 placeholder="Caută sesizări în Cluj-Napoca…"
-                placeholderTextColor="#8ca098"
+                placeholderTextColor={COLORS.textSubtle}
                 value={keyword}
                 onChangeText={setKeyword}
               />
               {keyword ? (
                 <Pressable onPress={() => setKeyword('')}>
-                  <X size={15} color="#647a71" />
+                  <X size={15} color={COLORS.textSubtle} />
                 </Pressable>
               ) : null}
             </View>
@@ -463,13 +512,14 @@ export default function App() {
                 </Pressable>
                 {categories.map(cat => {
                   const active = categoryFilter === cat.name
+                  const tone = departmentColors(cat.name)
                   return (
                     <Pressable
                       key={cat.id}
                       onPress={() => setCategoryFilter(cat.name)}
-                      style={[styles.chip, active && styles.chipActive]}
+                      style={[styles.chip, !active && { backgroundColor: tone.bg }, active && styles.chipActive]}
                     >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      <Text style={[styles.chipText, !active && { color: tone.text }, active && styles.chipTextActive]}>
                         {cat.name.replace(/_/g, ' ')}
                       </Text>
                     </Pressable>
@@ -481,7 +531,7 @@ export default function App() {
 
           {loading ? (
             <View style={styles.centerBox}>
-              <ActivityIndicator color="#0f665f" size="large" />
+              <ActivityIndicator color={COLORS.primary} size="large" />
             </View>
           ) : (
             <FlatList
@@ -491,7 +541,7 @@ export default function App() {
               refreshControl={
                 <RefreshControl
                   refreshing={refreshing}
-                  tintColor="#0f665f"
+                  tintColor={COLORS.primary}
                   onRefresh={() => {
                     setRefreshing(true)
                     void loadData()
@@ -506,6 +556,7 @@ export default function App() {
               }
               renderItem={({ item }) => {
                 const badge = statusColors(item.status)
+                const categoryTone = departmentColors(item.category)
                 return (
                   <Pressable style={styles.card} onPress={() => void openDetails(item)}>
                     <View style={styles.cardTop}>
@@ -523,13 +574,19 @@ export default function App() {
                       {item.description}
                     </Text>
 
+                    <View style={[styles.categoryBadge, { backgroundColor: categoryTone.bg }]}>
+                      <Text style={[styles.categoryBadgeText, { color: categoryTone.text }]} numberOfLines={1}>
+                        {(item.category || 'Neclasificată').replace(/_/g, ' ')}
+                      </Text>
+                    </View>
+
                     <View style={styles.cardFooter}>
                       <Text style={styles.cardMeta}>
-                        {(item.category || 'Neclasificată').replace(/_/g, ' ')} · {item.voteCount} voturi
+                        {item.voteCount} voturi
                       </Text>
                       <View style={styles.cardOpen}>
                         <Text style={styles.cardDate}>{formatShortDate(item.createdAt)}</Text>
-                        <ChevronRight size={15} color="#0f665f" />
+                        <ChevronRight size={15} color={COLORS.primary} />
                       </View>
                     </View>
                   </Pressable>
@@ -552,7 +609,7 @@ export default function App() {
             <TextInput
               style={styles.input}
               placeholder="Ex. Lampă stradală defectă pe str. Clinicilor"
-              placeholderTextColor="#8ca098"
+              placeholderTextColor={COLORS.textSubtle}
               value={reportTitle}
               onChangeText={setReportTitle}
             />
@@ -563,7 +620,7 @@ export default function App() {
               multiline
               numberOfLines={4}
               placeholder="Detalii utile pentru echipa de intervenție…"
-              placeholderTextColor="#8ca098"
+              placeholderTextColor={COLORS.textSubtle}
               value={reportDesc}
               onChangeText={setReportDesc}
             />
@@ -580,13 +637,14 @@ export default function App() {
               </Pressable>
               {categories.map(cat => {
                 const active = reportCategory === cat.name
+                const tone = departmentColors(cat.name)
                 return (
                   <Pressable
                     key={cat.id}
                     onPress={() => setReportCategory(cat.name)}
-                    style={[styles.chip, active && styles.chipActive]}
+                    style={[styles.chip, !active && { backgroundColor: tone.bg }, active && styles.chipActive]}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    <Text style={[styles.chipText, !active && { color: tone.text }, active && styles.chipTextActive]}>
                       {cat.name.replace(/_/g, ' ')}
                     </Text>
                   </Pressable>
@@ -596,7 +654,7 @@ export default function App() {
 
             <Text style={styles.label}>Localizare GPS</Text>
             <Pressable style={styles.gpsBtn} onPress={() => void captureGps()} disabled={gpsLoading}>
-              <MapPin size={16} color="#0f665f" />
+              <MapPin size={16} color={COLORS.primary} />
               <Text style={styles.gpsBtnText}>
                 {gpsLoading
                   ? 'Se preiau coordonatele…'
@@ -646,8 +704,13 @@ export default function App() {
                 <View key={iv.id} style={styles.card}>
                   <View style={styles.cardTop}>
                     <Text style={styles.incId}>#INT-{String(iv.id).padStart(3, '0')}</Text>
-                    <View style={[styles.statusPill, { backgroundColor: finished ? '#e2f4ed' : '#e9edfb' }]}>
-                      <Text style={[styles.statusText, { color: finished ? '#0b6a58' : '#384a89' }]}>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        { backgroundColor: finished ? COLORS.successSoft : COLORS.progressSoft },
+                      ]}
+                    >
+                      <Text style={[styles.statusText, { color: finished ? '#047857' : '#3730a3' }]}>
                         {INTERVENTION_LABELS[iv.status] || iv.status}
                       </Text>
                     </View>
@@ -671,8 +734,15 @@ export default function App() {
                           <Pressable
                             style={styles.secondaryBtn}
                             onPress={async () => {
-                              await updateInterventionStatus(iv.id, 'EN_ROUTE')
-                              void loadData()
+                              try {
+                                await updateInterventionStatus(iv.id, 'EN_ROUTE')
+                                void loadData()
+                              } catch (err) {
+                                Alert.alert(
+                                  'Eroare',
+                                  err instanceof Error ? err.message : 'Nu s-a putut actualiza statusul intervenției.'
+                                )
+                              }
                             }}
                           >
                             <Text style={styles.secondaryBtnText}>În deplasare</Text>
@@ -682,8 +752,15 @@ export default function App() {
                           <Pressable
                             style={styles.secondaryBtn}
                             onPress={async () => {
-                              await updateInterventionStatus(iv.id, 'WORKING')
-                              void loadData()
+                              try {
+                                await updateInterventionStatus(iv.id, 'WORKING')
+                                void loadData()
+                              } catch (err) {
+                                Alert.alert(
+                                  'Eroare',
+                                  err instanceof Error ? err.message : 'Nu s-a putut actualiza statusul intervenției.'
+                                )
+                              }
                             }}
                           >
                             <Text style={styles.secondaryBtnText}>Începe lucrarea</Text>
@@ -694,20 +771,27 @@ export default function App() {
                       <TextInput
                         style={styles.input}
                         placeholder="Note finalizare intervenție…"
-                        placeholderTextColor="#8ca098"
+                        placeholderTextColor={COLORS.textSubtle}
                         value={notesMap[iv.id] || ''}
                         onChangeText={txt => setNotesMap(prev => ({ ...prev, [iv.id]: txt }))}
                       />
                       <Pressable
                         style={styles.primaryBtn}
                         onPress={async () => {
-                          await completeIntervention(
-                            iv.id,
-                            (notesMap[iv.id] || '').trim() || 'Intervenție finalizată din aplicația mobilă.'
-                          )
-                          setNotesMap(prev => ({ ...prev, [iv.id]: '' }))
-                          void loadData()
-                          Alert.alert('Finalizat', 'Intervenția și sesizarea au fost marcate ca rezolvate.')
+                          try {
+                            await completeIntervention(
+                              iv.id,
+                              (notesMap[iv.id] || '').trim() || 'Intervenție finalizată din aplicația mobilă.'
+                            )
+                            setNotesMap(prev => ({ ...prev, [iv.id]: '' }))
+                            void loadData()
+                            Alert.alert('Finalizat', 'Intervenția și sesizarea au fost marcate ca rezolvate.')
+                          } catch (err) {
+                            Alert.alert(
+                              'Eroare',
+                              err instanceof Error ? err.message : 'Intervenția nu a putut fi finalizată.'
+                            )
+                          }
                         }}
                       >
                         <Check size={15} color="#ffffff" />
@@ -740,7 +824,7 @@ export default function App() {
 
             {profile ? (
               <Pressable style={styles.secondaryBtn} onPress={handleLogout}>
-                <LogOut size={15} color="#0f3b35" />
+                <LogOut size={15} color={COLORS.navy} />
                 <Text style={styles.secondaryBtnText}>Deconectare</Text>
               </Pressable>
             ) : (
@@ -764,19 +848,19 @@ export default function App() {
 
       <View style={styles.tabBar}>
         <Pressable style={styles.tabItem} onPress={() => setTab('feed')}>
-          <List size={20} color={tab === 'feed' ? '#dc7352' : '#647a71'} />
+          <List size={20} color={tab === 'feed' ? '#93c5fd' : '#cbd5e1'} />
           <Text style={[styles.tabLabel, tab === 'feed' && styles.tabLabelActive]}>Sesizări</Text>
         </Pressable>
         <Pressable style={styles.tabItem} onPress={() => setTab('report')}>
-          <PlusCircle size={20} color={tab === 'report' ? '#dc7352' : '#647a71'} />
+          <PlusCircle size={20} color={tab === 'report' ? '#93c5fd' : '#cbd5e1'} />
           <Text style={[styles.tabLabel, tab === 'report' && styles.tabLabelActive]}>Raportează</Text>
         </Pressable>
         <Pressable style={styles.tabItem} onPress={() => setTab('field')}>
-          <Siren size={20} color={tab === 'field' ? '#dc7352' : '#647a71'} />
+          <Siren size={20} color={tab === 'field' ? '#93c5fd' : '#cbd5e1'} />
           <Text style={[styles.tabLabel, tab === 'field' && styles.tabLabelActive]}>Teren</Text>
         </Pressable>
         <Pressable style={styles.tabItem} onPress={() => setTab('account')}>
-          <UserIcon size={20} color={tab === 'account' ? '#dc7352' : '#647a71'} />
+          <UserIcon size={20} color={tab === 'account' ? '#93c5fd' : '#cbd5e1'} />
           <Text style={[styles.tabLabel, tab === 'account' && styles.tabLabelActive]}>Cont</Text>
         </Pressable>
       </View>
@@ -788,7 +872,7 @@ export default function App() {
               {selectedIncident ? `#INC-${String(selectedIncident.id).padStart(3, '0')}` : ''}
             </Text>
             <Pressable onPress={() => setSelectedIncident(null)} style={styles.closeBtn}>
-              <X size={20} color="#0f3b35" />
+              <X size={20} color={COLORS.navy} />
             </Pressable>
           </View>
 
@@ -814,8 +898,8 @@ export default function App() {
                     <Pressable key={n} onPress={() => setImpactRating(n)} style={styles.starBtn}>
                       <Star
                         size={26}
-                        color={impactRating >= n ? '#edbc54' : '#c7d5ce'}
-                        fill={impactRating >= n ? '#edbc54' : 'none'}
+                        color={impactRating >= n ? '#f59e0b' : '#cbd5e1'}
+                        fill={impactRating >= n ? '#f59e0b' : 'none'}
                       />
                     </Pressable>
                   ))}
@@ -825,14 +909,14 @@ export default function App() {
                   disabled={detailBusy}
                   onPress={() => void handleVote()}
                 >
-                  <Check size={15} color="#0f3b35" />
+                  <Check size={15} color={COLORS.navy} />
                   <Text style={styles.secondaryBtnText}>Confirmă impactul</Text>
                 </Pressable>
               </View>
 
               <View style={styles.formCard}>
                 <View style={styles.commentHead}>
-                  <MessageSquare size={16} color="#dc7352" />
+                  <MessageSquare size={16} color={COLORS.primary} />
                   <Text style={styles.sectionTitle}>Conversație ({comments.length})</Text>
                 </View>
 
@@ -848,7 +932,7 @@ export default function App() {
                 <TextInput
                   style={[styles.input, { marginTop: 10 }]}
                   placeholder="Adaugă un comentariu…"
-                  placeholderTextColor="#8ca098"
+                  placeholderTextColor={COLORS.textSubtle}
                   value={commentInput}
                   onChangeText={setCommentInput}
                 />
@@ -870,9 +954,9 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#eef3f0' },
+  safe: { flex: 1, backgroundColor: COLORS.canvas },
   header: {
-    backgroundColor: '#0f3b35',
+    backgroundColor: COLORS.navy,
     paddingHorizontal: 18,
     paddingVertical: 14,
     flexDirection: 'row',
@@ -884,13 +968,13 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#edbc54',
+    backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandTitle: { color: '#f7fbf7', fontSize: 19, fontWeight: '700' },
-  brandTitleLight: { color: '#bdd8ca', fontWeight: '400' },
-  brandSub: { color: '#a5c2b2', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
+  brandTitle: { color: '#ffffff', fontSize: 19, fontWeight: '700' },
+  brandTitleLight: { color: '#bfdbfe', fontWeight: '400' },
+  brandSub: { color: '#cbd5e1', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
   wsBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -900,13 +984,13 @@ const styles = StyleSheet.create({
     borderRadius: 99,
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
-  wsBadgeOn: { backgroundColor: 'rgba(15,102,95,0.45)' },
-  wsDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#9ab0a6' },
-  wsDotOn: { backgroundColor: '#5eead4' },
-  wsText: { color: '#c2d7cc', fontSize: 11, fontWeight: '700' },
-  wsTextOn: { color: '#ffffff' },
+  wsBadgeOn: { backgroundColor: 'rgba(5,150,105,0.28)' },
+  wsDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#94a3b8' },
+  wsDotOn: { backgroundColor: '#6ee7b7' },
+  wsText: { color: '#cbd5e1', fontSize: 11, fontWeight: '700' },
+  wsTextOn: { color: '#ecfdf5' },
   liveBanner: {
-    backgroundColor: '#0f665f',
+    backgroundColor: COLORS.primaryHover,
     paddingHorizontal: 16,
     paddingVertical: 9,
     flexDirection: 'row',
@@ -919,9 +1003,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 12,
     paddingBottom: 8,
-    backgroundColor: '#fbfdfb',
+    backgroundColor: COLORS.surfaceSubtle,
     borderBottomWidth: 1,
-    borderBottomColor: '#d7e1db',
+    borderBottomColor: COLORS.border,
     gap: 8,
   },
   searchRow: {
@@ -929,36 +1013,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#b9c9c0',
+    borderColor: COLORS.border,
     borderRadius: 10,
     paddingHorizontal: 10,
     height: 40,
     gap: 8,
   },
-  searchInput: { flex: 1, color: '#173934', fontSize: 13 },
+  searchInput: { flex: 1, color: COLORS.text, fontSize: 13 },
   chipsRow: { flexDirection: 'row' },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 99,
-    backgroundColor: '#e5f0ea',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     marginRight: 7,
   },
-  chipActive: { backgroundColor: '#0f3b35' },
-  chipText: { fontSize: 11, fontWeight: '700', color: '#0f3b35' },
+  chipActive: { backgroundColor: COLORS.primary },
+  chipText: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
   chipTextActive: { color: '#ffffff' },
   listContent: { padding: 14, gap: 11, paddingBottom: 30 },
   centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   card: {
-    backgroundColor: '#fbfdfb',
+    backgroundColor: COLORS.surface,
     borderRadius: 14,
     padding: 15,
     borderWidth: 1,
-    borderColor: '#d7e1db',
+    borderColor: COLORS.border,
     gap: 7,
   },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  incId: { fontSize: 11, fontWeight: '800', color: '#72867d' },
+  incId: { fontSize: 11, fontWeight: '800', color: COLORS.textSubtle },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -969,40 +1055,48 @@ const styles = StyleSheet.create({
   },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusText: { fontSize: 11, fontWeight: '800' },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0f3b35' },
-  cardDesc: { fontSize: 13, color: '#647a71', lineHeight: 18 },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
+  cardDesc: { fontSize: 13, color: COLORS.textMuted, lineHeight: 18 },
+  categoryBadge: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 99,
+  },
+  categoryBadgeText: { fontSize: 11, fontWeight: '800' },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#eef3f0',
+    borderTopColor: COLORS.border,
   },
-  cardMeta: { fontSize: 11, fontWeight: '600', color: '#51675e' },
+  cardMeta: { fontSize: 11, fontWeight: '600', color: COLORS.textMuted },
   cardOpen: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  cardDate: { fontSize: 11, color: '#72867d' },
+  cardDate: { fontSize: 11, color: COLORS.textSubtle },
   formScroll: { padding: 16, gap: 12, paddingBottom: 36 },
-  pageTitle: { fontSize: 23, fontWeight: '800', color: '#0f3b35' },
-  pageSub: { fontSize: 13, color: '#647a71', lineHeight: 18 },
+  pageTitle: { fontSize: 23, fontWeight: '800', color: COLORS.text },
+  pageSub: { fontSize: 13, color: COLORS.textMuted, lineHeight: 18 },
   formCard: {
-    backgroundColor: '#fbfdfb',
+    backgroundColor: COLORS.surface,
     borderRadius: 14,
     padding: 15,
     borderWidth: 1,
-    borderColor: '#d7e1db',
+    borderColor: COLORS.border,
     gap: 10,
   },
-  label: { fontSize: 12, fontWeight: '800', color: '#173934', marginTop: 4 },
+  label: { fontSize: 12, fontWeight: '800', color: COLORS.text, marginTop: 4 },
   input: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#b9c9c0',
+    borderColor: COLORS.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
-    color: '#173934',
+    color: COLORS.text,
   },
   textArea: { minHeight: 92, textAlignVertical: 'top' },
   gpsBtn: {
@@ -1012,12 +1106,12 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#9ac4b2',
-    backgroundColor: '#e5f0ea',
+    borderColor: '#bfdbfe',
+    backgroundColor: COLORS.primarySoft,
   },
-  gpsBtnText: { fontSize: 12, fontWeight: '700', color: '#0f3b35', flex: 1 },
+  gpsBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.primaryHover, flex: 1 },
   primaryBtn: {
-    backgroundColor: '#dc7352',
+    backgroundColor: COLORS.primary,
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -1031,7 +1125,7 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#b9c9c0',
+    borderColor: COLORS.border,
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -1040,51 +1134,51 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  secondaryBtnText: { color: '#0f3b35', fontSize: 12, fontWeight: '800' },
+  secondaryBtnText: { color: COLORS.navy, fontSize: 12, fontWeight: '800' },
   btnDisabled: { opacity: 0.6 },
-  ivActions: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e5f0ea' },
+  ivActions: { gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.border },
   ivRow: { flexDirection: 'row', gap: 8 },
-  accountName: { fontSize: 18, fontWeight: '800', color: '#0f3b35' },
-  accountEmail: { fontSize: 13, color: '#647a71' },
+  accountName: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  accountEmail: { fontSize: 13, color: COLORS.textMuted },
   roleBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#e5f0ea',
+    backgroundColor: COLORS.primarySoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 99,
   },
-  roleBadgeText: { fontSize: 11, fontWeight: '800', color: '#0f665f' },
+  roleBadgeText: { fontSize: 11, fontWeight: '800', color: COLORS.primaryHover },
   statusBanner: {
     fontSize: 12,
-    color: '#8c4b26',
-    backgroundColor: '#fff3d8',
+    color: '#92400e',
+    backgroundColor: COLORS.warningSoft,
     padding: 10,
     borderRadius: 8,
     fontWeight: '600',
   },
-  techHint: { fontSize: 11, color: '#72867d', marginTop: 4 },
+  techHint: { fontSize: 11, color: COLORS.textSubtle, marginTop: 4 },
   emptyCard: {
-    backgroundColor: '#fbfdfb',
+    backgroundColor: COLORS.surface,
     borderRadius: 14,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#b9c9c0',
+    borderColor: COLORS.border,
     borderStyle: 'dashed',
     alignItems: 'center',
     gap: 4,
   },
-  emptyTitle: { fontSize: 14, fontWeight: '800', color: '#0f3b35' },
-  emptySub: { fontSize: 12, color: '#647a71', textAlign: 'center' },
+  emptyTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text },
+  emptySub: { fontSize: 12, color: COLORS.textMuted, textAlign: 'center' },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#fbfdfb',
+    backgroundColor: COLORS.navy,
     borderTopWidth: 1,
-    borderTopColor: '#d7e1db',
+    borderTopColor: COLORS.navyRaised,
     paddingVertical: 8,
   },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
-  tabLabel: { fontSize: 11, fontWeight: '700', color: '#647a71' },
-  tabLabelActive: { color: '#dc7352' },
+  tabLabel: { fontSize: 11, fontWeight: '700', color: '#cbd5e1' },
+  tabLabelActive: { color: '#dbeafe' },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1092,21 +1186,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#d7e1db',
-    backgroundColor: '#fbfdfb',
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.surface,
   },
   closeBtn: { padding: 6 },
-  detailDesc: { fontSize: 14, color: '#173934', lineHeight: 20 },
-  sectionTitle: { fontSize: 14, fontWeight: '800', color: '#0f3b35' },
+  detailDesc: { fontSize: 14, color: COLORS.text, lineHeight: 20 },
+  sectionTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text },
   starsRow: { flexDirection: 'row', gap: 8, marginVertical: 4 },
   starBtn: { padding: 4 },
   commentHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   commentItem: {
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#eef3f0',
+    borderTopColor: COLORS.border,
     gap: 3,
   },
-  commentAuthor: { fontSize: 11, fontWeight: '700', color: '#51675e' },
-  commentBody: { fontSize: 13, color: '#173934', lineHeight: 18 },
+  commentAuthor: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+  commentBody: { fontSize: 13, color: COLORS.text, lineHeight: 18 },
 })

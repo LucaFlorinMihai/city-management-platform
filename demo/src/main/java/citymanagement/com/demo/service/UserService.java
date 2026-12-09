@@ -1,5 +1,6 @@
 package citymanagement.com.demo.service;
 
+import citymanagement.com.demo.exception.ResourceNotFoundException;
 import citymanagement.com.demo.model.User;
 import citymanagement.com.demo.repository.UserRepository;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,8 @@ public class UserService {
 
     public User getUserByEmail(String email) {
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Utilizatorul cu email-ul " + email + " nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Utilizatorul cu email-ul " + email + " nu a fost găsit!"));
     }
 
     public List<User> getAllUsers() {
@@ -32,7 +34,23 @@ public class UserService {
 
     public User getUserByAuth0Id(String auth0Id) {
         return userRepository.findByAuth0Id(auth0Id)
-                .orElseThrow(() -> new RuntimeException("Utilizatorul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Utilizatorul nu a fost găsit!"));
+    }
+
+    @Transactional
+    public User updateUserRole(Long userId, String role) {
+        if (role == null || role.isBlank()) {
+            throw new IllegalArgumentException("Rolul este obligatoriu.");
+        }
+        String normalizedRole = role.trim().toUpperCase();
+        if (!AuthorizationService.VALID_ROLES.contains(normalizedRole)) {
+            throw new IllegalArgumentException(
+                    "Rol invalid. Valori permise: CITIZEN, OPERATOR, ADMIN.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilizatorul nu a fost găsit!"));
+        user.setRole(normalizedRole);
+        return userRepository.save(user);
     }
 
     @Transactional

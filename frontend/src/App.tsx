@@ -1,66 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { Client } from '@stomp/stompjs'
-import { Activity, AlertCircle, ArrowDownUp, ArrowUpRight, Bell, Check, ChevronDown, ChevronLeft, CircleHelp, ClipboardList, Filter, LayoutDashboard, List, LogIn, LogOut, Map as MapIcon, Menu, MessageSquare, Plus, Search, Send, ShieldCheck, Siren, Star, Table2, TrendingUp, X } from 'lucide-react'
-import { Circle, MapContainer, Marker, Popup, TileLayer, useMapEvents } from 'react-leaflet'
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Activity, AlertCircle, ArrowDownUp, ArrowUpRight, Bell, Check, ChevronDown, ChevronLeft, CircleHelp, ClipboardList, Clock, Construction, Edit3, Filter, LayoutDashboard, Leaf, Lightbulb, List, LogIn, LogOut, Map as MapIcon, Menu, MessageSquare, Plus, Recycle, Search, Send, Settings, ShieldCheck, Siren, Sparkles, Star, Table2, Trash2, TrendingUp, X } from 'lucide-react'
+import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
-import { api, apiError, getAudit, getCategories, getComments, getDepartments, getIncident, getIncidents, getPublicIncidents, getTrending, setTokenGetter, syncUser } from './api'
+import { api, apiError, deleteIncident, getAudit, getCategories, getComments, getDepartments, getIncident, getIncidents, getPublicIncidents, getSpatialAnalysis, getTrending, getUsers, updateIncident } from './api'
 import type { AuditLog, IncidentDTO, IncidentStatus, TrendingIncident, User } from './types'
 import { AdminAiReportPanel } from './AdminAiReportPanel'
+import { useServices } from './hooks/useServices'
+import { useHotspots } from './hooks/useHotspots'
+import { MapPage } from './pages/MapPage'
+import { AdminPage } from './pages/AdminPage'
 import 'leaflet/dist/leaflet.css'
 
 const statuses: IncidentStatus[] = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'REJECTED']
 const statusLabels: Record<string, string> = { OPEN: 'Deschisă', IN_PROGRESS: 'În lucru', RESOLVED: 'Rezolvată', REJECTED: 'Respinsă', CLOSED: 'Închisă' }
 const fmtDate = (value?: string) => value ? new Intl.DateTimeFormat('ro-RO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
 const monoDate = (value?: string) => value ? new Date(value).toLocaleString('ro-RO', { hour12: false }) : '—'
-
-interface SpatialHotspot {
-  centerLat: number
-  centerLng: number
-  radiusMeters: number
-  incidentCount: number
-  incidentIds: number[]
-  titles: string[]
-}
-
-interface HotspotsResponse {
-  hotspotCount: number
-  hotspots: SpatialHotspot[]
-}
-
-function useHotspots() {
-  return useQuery({
-    queryKey: ['hotspots'],
-    queryFn: async () => (await api.get<HotspotsResponse>('/api/incidents/hotspots')).data,
-    staleTime: 15000,
-  })
-}
-
-function useServices() {
-  const auth = useAuth0()
-  const client = useQueryClient()
-  const [profile, setProfile] = useState<User | null>(null)
-  useEffect(() => { setTokenGetter(async () => auth.isAuthenticated ? auth.getAccessTokenSilently() : undefined) }, [auth.isAuthenticated, auth.getAccessTokenSilently])
-  useEffect(() => {
-    if (!auth.isAuthenticated) { setProfile(null); return }
-    syncUser({ email: auth.user?.email, fullName: auth.user?.name })
-      .then(setProfile)
-      .catch(() => setProfile(null))
-  }, [auth.isAuthenticated, auth.user?.sub, auth.user?.email, auth.user?.name])
-  useEffect(() => {
-    const wsUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081').replace(/^http/, 'ws') + '/ws'
-    const socket = new Client({ brokerURL: wsUrl, reconnectDelay: 5000, heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
-      onConnect: () => { window.dispatchEvent(new CustomEvent('connection-state', { detail: true })); socket.subscribe('/topic/incidents', (message) => {
-        const event = message.body || 'Actualizare nouă în registrul sesizărilor.'
-        window.dispatchEvent(new CustomEvent('incident-alert', { detail: event }))
-        client.invalidateQueries({ queryKey: ['incidents'] }); client.invalidateQueries({ queryKey: ['trending'] }); client.invalidateQueries({ queryKey: ['incident'] }); client.invalidateQueries({ queryKey: ['departments'] }); client.invalidateQueries({ queryKey: ['hotspots'] })
-      }) }, onWebSocketClose: () => window.dispatchEvent(new CustomEvent('connection-state', { detail: false })), onWebSocketError: () => window.dispatchEvent(new CustomEvent('connection-state', { detail: false })) })
-    socket.activate(); return () => { void socket.deactivate() }
-  }, [client])
-  return { ...auth, profile, role: profile?.role ?? 'CITIZEN' }
-}
 
 function Shell() {
   const auth = useServices()
@@ -87,7 +44,8 @@ function Shell() {
     return () => window.removeEventListener('connection-state', listen)
   }, [])
   const role = String(auth.role).toUpperCase()
-  const pageName = location.pathname === '/' ? 'Sesizări' : location.pathname.startsWith('/incidents/') ? 'Detalii sesizare' : location.pathname === '/dashboard' ? 'Panou de control' : location.pathname === '/map' ? 'Hartă' : location.pathname === '/trending' ? 'Prioritate ridicată' : 'Departamente'
+  const isAdmin = auth.isAuthenticated && role === 'ADMIN'
+  const pageName = location.pathname === '/' ? 'Sesizări' : location.pathname.startsWith('/incidents/') ? 'Detalii sesizare' : location.pathname === '/dashboard' ? 'Panou de control' : location.pathname === '/map' ? 'Hartă' : location.pathname === '/trending' ? 'Prioritate ridicată' : location.pathname === '/admin' ? 'Administrare' : 'Departamente'
   const hasClient = Boolean(import.meta.env.VITE_AUTH0_CLIENT_ID)
   return <div className="app-shell">
     <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
@@ -99,6 +57,7 @@ function Shell() {
         <NavLink onClick={() => setMobileNav(false)} to="/map"><MapIcon/>Hartă</NavLink>
         <NavLink onClick={() => setMobileNav(false)} to="/trending"><TrendingUp/>Prioritate ridicată</NavLink>
         <NavLink onClick={() => setMobileNav(false)} to="/directories"><ClipboardList/>Departamente</NavLink>
+        {isAdmin && <NavLink onClick={() => setMobileNav(false)} to="/admin"><Settings/>Administrare</NavLink>}
       </nav>
       <div className="sidebar-bottom">
         <div className="profile-card"><span className="avatar">{auth.user?.name?.slice(0, 1) || 'V'}</span><div className="profile-info"><strong>{auth.user?.name || 'Vizitator'}</strong><span>{auth.user?.email || 'Acces public'}</span></div><span className="role-tag">{role}</span></div>
@@ -108,7 +67,7 @@ function Shell() {
     </aside>
     <main className="main-area">
       <header className="topbar"><button className="icon-button mobile-menu" aria-label="Deschide meniul" onClick={() => setMobileNav(!mobileNav)}><Menu/></button><div className="breadcrumbs"><span>Cluj-Napoca</span><span className="crumb-sep">/</span><strong id="route-title">{pageName}</strong></div><div className="top-actions"><span className={`connection ${connected ? 'is-online' : ''}`}><i/>{connected ? 'Conectat' : 'Deconectat'}</span><button className="button primary report-cta" onClick={() => setReportOpen(true)}><Plus size={16}/> Raportează sesizare</button><div className="notification-wrap"><button className="icon-button bell-button" aria-label="Notificări" onClick={() => setNoticeOpen(!noticeOpen)}><Bell size={18}/>{alerts.length > 0 && <b/>}</button>{noticeOpen && <div className="notification-popover"><div className="popover-head"><strong>Activitate recentă</strong><button className="icon-button small" onClick={() => setNoticeOpen(false)}><X size={15}/></button></div>{alerts.length ? alerts.map((a, i) => <div className="alert-line" key={`${a}-${i}`}><span className="alert-dot"/>{a}<small>Acum</small></div>) : <div className="empty-notices">Nu există notificări noi.</div>}</div>}</div></div></header>
-      <div className="route-content">{auth.error && <div className="auth-error" role="alert"><AlertCircle size={18}/><div><strong>Autentificarea nu a putut fi inițializată.</strong><span>{auth.error.message}</span></div></div>}<Routes><Route path="/" element={<IncidentsPage/>}/><Route path="/incidents/:id" element={<IncidentPage role={role} signedIn={auth.isAuthenticated}/>}/><Route path="/dashboard" element={<Dashboard role={role}/>}/><Route path="/map" element={<MapPage/>}/><Route path="/trending" element={<TrendingPage/>}/><Route path="/directories" element={<DirectoriesPage/>}/><Route path="*" element={<IncidentsPage/>}/></Routes></div>
+      <div className="route-content">{auth.error && <div className="auth-error" role="alert"><AlertCircle size={18}/><div><strong>Autentificarea nu a putut fi inițializată.</strong><span>{auth.error.message}</span></div></div>}<Routes><Route path="/" element={<IncidentsPage role={role} signedIn={auth.isAuthenticated}/>}/><Route path="/incidents/:id" element={<IncidentPage role={role} signedIn={auth.isAuthenticated} currentUserId={auth.profile?.id}/>}/><Route path="/dashboard" element={<Dashboard role={role}/>}/><Route path="/map" element={<MapPage/>}/><Route path="/trending" element={<TrendingPage/>}/><Route path="/directories" element={<DirectoriesPage/>}/><Route path="/admin" element={<AdminPage role={role} signedIn={auth.isAuthenticated} currentUserId={auth.profile?.id}/>}/><Route path="*" element={<IncidentsPage role={role} signedIn={auth.isAuthenticated}/>}/></Routes></div>
     </main>
     {mobileNav && <button className="mobile-scrim" aria-label="Închide meniul" onClick={() => setMobileNav(false)}/>}
     {liveToast && <div className="live-toast"><span><Activity size={16}/></span><div><strong>Actualizare în timp real</strong><p>{liveToast}</p></div><button aria-label="Închide notificarea" onClick={() => setLiveToast('')}><X size={15}/></button></div>}
@@ -146,7 +105,8 @@ function HotspotPill() {
 function Loading() { return <div className="loading-line"><span className="spinner"/>Se încarcă datele din registru…</div> }
 function EmptyState({ title, description }: { title: string; description: string }) { return <div className="empty-state"><div className="empty-icon"><ClipboardList size={22}/></div><strong>{title}</strong><p>{description}</p></div> }
 
-function IncidentsPage() {
+function IncidentsPage({ role, signedIn }: { role: string; signedIn: boolean }) {
+  const canWork = signedIn && ['ADMIN', 'OPERATOR'].includes(role)
   const [keyword, setKeyword] = useState('')
   const [status, setStatus] = useState('')
   const [category, setCategory] = useState('')
@@ -207,7 +167,7 @@ function IncidentsPage() {
       </div>
     )}
     <section className="panel filter-panel"><div className="filter-main"><label className="search-box"><Search size={17}/><input placeholder="Caută după titlu sau descriere…" value={keyword} onChange={e => setKeyword(e.target.value)}/>{keyword && <button onClick={() => setKeyword('')} aria-label="Șterge căutarea"><X size={14}/></button>}</label><select aria-label="Filtru status" value={status} onChange={e => setStatus(e.target.value)}><option value="">Toate statusurile</option>{statuses.map(s => <option key={s} value={s}>{statusLabels[s]}</option>)}</select><select aria-label="Filtru categorie" value={category} onChange={e => setCategory(e.target.value)}><option value="">Toate categoriile</option>{categories.data?.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}</select><select aria-label="Filtru departament" value={departmentId} onChange={e => setDepartmentId(e.target.value)}><option value="">Toate departamentele</option>{departments.data?.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
-      <div className="filter-footer"><div className="chip-list"><Filter size={14}/>{active.length ? active.map((chip, i) => <span className="filter-chip" key={i}>{chip}</span>) : <span className="muted">Fără filtre active</span>}{active.length > 0 && <button className="text-button" onClick={() => { setStatus('');setCategory('');setDepartmentId('');setKeyword('') }}>Resetează filtrele</button>}</div><div className="view-controls"><button className="button secondary ai-triage-button" onClick={() => aiTriage.mutate()} disabled={aiTriage.isPending}><Activity size={14}/>{aiTriage.isPending ? 'Clasificare AI…' : 'Clasifică cu AI'}</button><label className="sort-control"><ArrowDownUp size={14}/><select aria-label="Ordonare" value={sort} onChange={e => setSort(e.target.value)}><option value="date">Cele mai recente</option><option value="votes">Cele mai votate</option><option value="status">După status</option></select></label><button className={`icon-button view-toggle ${view==='table'?'selected':''}`} title="Tabel" onClick={() => setView('table')}><Table2 size={17}/></button><button className={`icon-button view-toggle ${view==='grid'?'selected':''}`} title="Carduri" onClick={() => setView('grid')}><LayoutDashboard size={17}/></button></div></div>
+      <div className="filter-footer"><div className="chip-list"><Filter size={14}/>{active.length ? active.map((chip, i) => <span className="filter-chip" key={i}>{chip}</span>) : <span className="muted">Fără filtre active</span>}{active.length > 0 && <button className="text-button" onClick={() => { setStatus('');setCategory('');setDepartmentId('');setKeyword('') }}>Resetează filtrele</button>}</div><div className="view-controls">{canWork && <button className="button secondary ai-triage-button" onClick={() => aiTriage.mutate()} disabled={aiTriage.isPending}><Activity size={14}/>{aiTriage.isPending ? 'Clasificare AI…' : 'Clasifică cu AI'}</button>}<label className="sort-control"><ArrowDownUp size={14}/><select aria-label="Ordonare" value={sort} onChange={e => setSort(e.target.value)}><option value="date">Cele mai recente</option><option value="votes">Cele mai votate</option><option value="status">După status</option></select></label><button className={`icon-button view-toggle ${view==='table'?'selected':''}`} title="Tabel" onClick={() => setView('table')}><Table2 size={17}/></button><button className={`icon-button view-toggle ${view==='grid'?'selected':''}`} title="Carduri" onClick={() => setView('grid')}><LayoutDashboard size={17}/></button></div></div>
     </section>
     {aiFeedback && <div className={`ai-feedback ${aiFeedback.type}`} role={aiFeedback.type === 'error' ? 'alert' : 'status'}><AlertCircle size={16}/><span>{aiFeedback.text}</span><button className="icon-button small" aria-label="Închide mesajul AI" onClick={() => setAiFeedback(null)}><X size={14}/></button></div>}
     {query.isLoading ? <Loading/> : query.error ? <ErrorBanner error={query.error}/> : sorted.length === 0 ? <EmptyState title="Nu există sesizări care să corespundă" description="Modificați criteriile de căutare sau eliminați filtrele active."/> : view === 'table' ? <IncidentTable incidents={sorted} hotspotIds={hotspotIncidentIds}/> : <div className="incident-grid">{sorted.map(i => <IncidentCard key={i.id} incident={i} isHotspot={hotspotIncidentIds.has(i.id)}/>)}</div>}
@@ -246,6 +206,89 @@ function ReportModal({ onClose, signedIn, onLogin }: { onClose: () => void; sign
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}><section className="modal report-modal"><div className="modal-heading"><div><div className="eyebrow">Formular nou</div><h2>Raportează o sesizare</h2><p>Descrieți problema, iar echipa municipală o va direcționa către departamentul potrivit.</p></div><button className="icon-button" onClick={onClose} aria-label="Închide"><X/></button></div><form onSubmit={submit}><label>Titlul sesizării<input required minLength={5} maxLength={160} placeholder="Ex. Groapă pe strada Memorandumului" value={title} onChange={e => setTitle(e.target.value)}/></label><label>Descriere detaliată<textarea required minLength={10} maxLength={2000} rows={4} placeholder="Adăugați repere și detalii utile pentru intervenție…" value={description} onChange={e => setDescription(e.target.value)}/></label><label>Categorie orientativă <span className="optional">(opțional)</span><select value={category} onChange={e => setCategory(e.target.value)}><option value="">Lăsați echipa să clasifice</option>{cats.data?.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}</select></label><div className="location-field"><div><strong>Locație pe hartă</strong><span>{coords ? `${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}` : 'Selectați punctul aproximativ al sesizării.'}</span></div><MapPicker coords={coords} onPick={setCoords}/></div>{!signedIn && <div className="inline-callout"><AlertCircle size={16}/> Este necesară autentificarea pentru a trimite o sesizare. <button type="button" className="text-button" onClick={onLogin}>Autentificare</button></div>}{formError && <div className="inline-error">{formError}</div>}{mutation.error && <ErrorBanner error={mutation.error}/>}<div className="modal-actions"><button type="button" className="button secondary" onClick={onClose}>Anulează</button><button className="button primary" disabled={mutation.isPending}><Send size={15}/>{mutation.isPending?'Se trimite…':'Trimite sesizarea'}</button></div></form></section></div>
 }
 
+function EditIncidentModal({ incident, onClose, onSaved }: { incident: IncidentDTO; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(incident.title)
+  const [description, setDescription] = useState(incident.description)
+  const [category, setCategory] = useState(incident.category || '')
+  const [departmentId, setDepartmentId] = useState(incident.departmentId ? String(incident.departmentId) : '')
+  const [coords, setCoords] = useState<[number, number] | null>(
+    incident.latitude != null && incident.longitude != null ? [incident.latitude, incident.longitude] : null
+  )
+  const cats = useQuery({ queryKey: ['categories'], queryFn: getCategories })
+  const deps = useQuery({ queryKey: ['departments'], queryFn: getDepartments })
+  const mutation = useMutation({
+    mutationFn: () =>
+      updateIncident(incident.id, {
+        title: title.trim(),
+        description: description.trim(),
+        ...(category ? { category } : {}),
+        ...(departmentId ? { department: { id: Number(departmentId) } } : {}),
+        ...(coords ? { latitude: coords[0], longitude: coords[1] } : {}),
+      }),
+    onSuccess: () => {
+      onSaved()
+      onClose()
+    },
+  })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || !description.trim()) return
+    mutation.mutate()
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <section className="modal report-modal">
+        <div className="modal-heading">
+          <div>
+            <div className="eyebrow">Administrare · #INC-{String(incident.id).padStart(3, '0')}</div>
+            <h2>Editează sesizarea</h2>
+            <p>Actualizați titlul, descrierea, încadrarea sau poziția geografică.</p>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Închide"><X /></button>
+        </div>
+        <form onSubmit={submit}>
+          <label>
+            Titlul sesizării
+            <input required minLength={5} maxLength={160} value={title} onChange={e => setTitle(e.target.value)} />
+          </label>
+          <label>
+            Descriere detaliată
+            <textarea required minLength={10} maxLength={2000} rows={4} value={description} onChange={e => setDescription(e.target.value)} />
+          </label>
+          <label>
+            Categorie
+            <select value={category} onChange={e => setCategory(e.target.value)}>
+              <option value="">Neclasificată</option>
+              {cats.data?.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+            </select>
+          </label>
+          <label>
+            Departament responsabil
+            <select value={departmentId} onChange={e => setDepartmentId(e.target.value)}>
+              <option value="">Nealocat</option>
+              {deps.data?.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </label>
+          <div className="location-field">
+            <div>
+              <strong>Locație pe hartă</strong>
+              <span>{coords ? `${coords[0].toFixed(5)}, ${coords[1].toFixed(5)}` : 'Selectați punctul pe hartă.'}</span>
+            </div>
+            <MapPicker coords={coords} onPick={setCoords} />
+          </div>
+          {mutation.error && <ErrorBanner error={mutation.error} />}
+          <div className="modal-actions">
+            <button type="button" className="button secondary" onClick={onClose}>Anulează</button>
+            <button className="button primary" disabled={mutation.isPending}>
+              <Check size={15} /> {mutation.isPending ? 'Se salvează…' : 'Salvează modificările'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  )
+}
+
 function MapPicker({ coords, onPick }: { coords: [number, number] | null; onPick: (coords: [number, number]) => void }) {
   function Picker() { useMapEvents({ click(e) { onPick([e.latlng.lat, e.latlng.lng]) } }); return null }
   return <div className="picker-map"><MapContainer center={coords ?? [46.7712, 23.6236]} zoom={13} scrollWheelZoom={false}><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/><Picker/>{coords && <Marker position={coords} icon={markerIcon('OPEN')}/>}</MapContainer></div>
@@ -270,6 +313,7 @@ const interventionLabels: Record<string, string> = {
 
 function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedIn: boolean; currentUserId?: number }) {
   const { id = '' } = useParams()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [impact, setImpact] = useState(3)
   const [comment, setComment] = useState('')
@@ -278,27 +322,38 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
   const [reason, setReason] = useState('')
   const [workerId, setWorkerId] = useState('')
   const [notesById, setNotesById] = useState<Record<number, string>>({})
+  const [editOpen, setEditOpen] = useState(false)
 
   const canWork = signedIn && ['ADMIN', 'OPERATOR'].includes(role)
+  const isAdmin = signedIn && role === 'ADMIN'
 
   const incident = useQuery({ queryKey: ['incident', id], queryFn: () => getIncident(id) })
   const audit = useQuery({ queryKey: ['audit', id], queryFn: () => getAudit(id) })
   const comments = useQuery({ queryKey: ['comments', id], queryFn: () => getComments(id) })
   const trending = useQuery({ queryKey: ['trending'], queryFn: getTrending })
   const hotspots = useHotspots()
+  const spatialAnalysis = useQuery({
+    queryKey: ['spatial-analysis', id],
+    queryFn: () => getSpatialAnalysis(id),
+  })
   const interventions = useQuery({
     queryKey: ['interventions', id],
     queryFn: async () => (await api.get<InterventionItem[]>('/api/interventions')).data.filter(iv => String(iv.incident?.id) === String(id)),
+    enabled: canWork,
   })
   const users = useQuery({
     queryKey: ['users'],
-    queryFn: async () => (await api.get<User[]>('/api/users')).data,
-    enabled: canWork,
+    queryFn: getUsers,
+    enabled: isAdmin,
   })
 
-  const eligibleWorkers = (users.data || []).filter(
-    u => !u.auth0Id?.endsWith('@clients') && ['ADMIN', 'OPERATOR'].includes(String(u.role).toUpperCase())
-  )
+  const eligibleWorkers: User[] = isAdmin
+    ? (users.data || []).filter(
+        u => !u.auth0Id?.endsWith('@clients') && ['ADMIN', 'OPERATOR'].includes(String(u.role).toUpperCase())
+      )
+    : canWork && currentUserId
+      ? [{ id: currentUserId, auth0Id: null, email: null, fullName: 'Contul meu (Operator)', role }]
+      : []
 
   useEffect(() => {
     if (workerId) return
@@ -314,7 +369,18 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
     void qc.invalidateQueries({ queryKey: ['trending'] })
     void qc.invalidateQueries({ queryKey: ['interventions', id] })
     void qc.invalidateQueries({ queryKey: ['hotspots'] })
+    void qc.invalidateQueries({ queryKey: ['spatial-analysis', id] })
   }
+
+  const removeIncident = useMutation({
+    mutationFn: () => deleteIncident(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['incidents'] })
+      void qc.invalidateQueries({ queryKey: ['hotspots'] })
+      void qc.invalidateQueries({ queryKey: ['trending'] })
+      navigate('/')
+    },
+  })
 
   const vote = useMutation({ mutationFn: () => api.post(`/api/incidents/${id}/vote`, { impactLevel: impact }), onSuccess: invalidate })
   const addComment = useMutation({ mutationFn: () => api.post(`/api/incidents/${id}/comments`, { commentText: comment, isInternal: internal }), onSuccess: () => { setComment(''); invalidate() } })
@@ -350,7 +416,36 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
         <Link to="/"><ChevronLeft size={16} /> Înapoi la sesizări</Link>
         <span className="mono">#INC-{String(i.id).padStart(3, '0')}</span>
       </div>
-      <PageHeading eyebrow="Spațiu de lucru · Sesizare" title={i.title} description="Raport public · Cluj-Napoca" action={<StatusPill status={i.status} />} />
+      <PageHeading
+        eyebrow="Spațiu de lucru · Sesizare"
+        title={i.title}
+        description="Raport public · Cluj-Napoca"
+        action={
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <StatusPill status={i.status} />
+            {isAdmin && (
+              <>
+                <button type="button" className="button secondary small-button" onClick={() => setEditOpen(true)}>
+                  <Edit3 size={14} /> Editează
+                </button>
+                <button
+                  type="button"
+                  className="button danger small-button"
+                  disabled={removeIncident.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Ștergeți definitiv sesizarea #INC-${String(i.id).padStart(3, '0')}? Vor fi șterse și voturile, comentariile, intervențiile și auditul asociat.`)) {
+                      removeIncident.mutate()
+                    }
+                  }}
+                >
+                  <Trash2 size={14} /> {removeIncident.isPending ? 'Se șterge…' : 'Șterge'}
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
+      {removeIncident.error && <ErrorBanner error={removeIncident.error} />}
       <div className="detail-grid">
         <div className="detail-main">
           {matchedHotspot && (
@@ -397,11 +492,92 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
 
           <section className="panel detail-panel">
             <div className="section-heading">
-              <h2><Siren size={17} /> Intervenții în teren</h2>
-              <span className="muted">{ivList.length} {ivList.length === 1 ? 'intervenție' : 'intervenții'}</span>
+              <h2><Sparkles size={17} /> Analiză Spatial AI</h2>
+              {spatialAnalysis.data && (
+                <span className={`ops-pill mono ${spatialAnalysis.data.serviceAvailable ? 'info' : 'warn'}`}>
+                  {spatialAnalysis.data.serviceAvailable ? 'SERVICIU ACTIV' : 'MOD DEGRADAT'}
+                </span>
+              )}
             </div>
 
-            {interventions.isLoading ? (
+            {spatialAnalysis.isLoading ? (
+              <Loading />
+            ) : spatialAnalysis.error ? (
+              <div className="spatial-degraded">
+                <AlertCircle size={16} />
+                <span>Microserviciul de analiză spațială nu a răspuns. Datele de bază ale sesizării rămân disponibile.</span>
+              </div>
+            ) : spatialAnalysis.data ? (
+              <div className="spatial-body">
+                {!spatialAnalysis.data.serviceAvailable && (
+                  <div className="spatial-degraded">
+                    <AlertCircle size={16} />
+                    <span>{spatialAnalysis.data.summaryBadge || 'Microserviciul Spatial AI este offline; se afișează valorile implicite de rezervă.'}</span>
+                  </div>
+                )}
+
+                <div className="spatial-metrics">
+                  <div className="spatial-metric-card">
+                    <span>SCOR PRIORITATE</span>
+                    <div className="spatial-score-row">
+                      <strong className="mono">{spatialAnalysis.data.priorityScore}/100</strong>
+                      <div className="spatial-bar">
+                        <div
+                          className={`spatial-bar-fill ${spatialAnalysis.data.priorityScore >= 75 ? 'is-high' : spatialAnalysis.data.priorityScore >= 50 ? 'is-med' : ''}`}
+                          style={{ width: `${Math.min(100, Math.max(5, spatialAnalysis.data.priorityScore))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="spatial-metric-card">
+                    <span>SLA RECOMANDAT</span>
+                    <strong className="mono spatial-sla">
+                      <Clock size={15} /> {spatialAnalysis.data.recommendedSlaHours} ore
+                    </strong>
+                  </div>
+                </div>
+
+                {spatialAnalysis.data.serviceAvailable && spatialAnalysis.data.summaryBadge && (
+                  <p className="spatial-summary">{spatialAnalysis.data.summaryBadge}</p>
+                )}
+
+                {spatialAnalysis.data.matches && spatialAnalysis.data.matches.length > 0 ? (
+                  <div className="spatial-matches">
+                    <div className="spatial-matches-head">
+                      Sesizări similare sau în apropiere ({spatialAnalysis.data.matches.length})
+                    </div>
+                    {spatialAnalysis.data.matches.map(m => (
+                      <Link key={m.incidentId} to={`/incidents/${m.incidentId}`} className="spatial-match-item">
+                        <div>
+                          <span className="mono incident-id">#INC-{String(m.incidentId).padStart(3, '0')}</span>
+                          <strong>{m.title}</strong>
+                        </div>
+                        <div className="spatial-match-meta mono">
+                          {m.distanceMeters != null && <span>{Math.round(m.distanceMeters)} m</span>}
+                          <span>Similaritate {Math.round(m.semanticSimilarity * 100)}%</span>
+                          {m.isDuplicateCandidate && (
+                            <span className="ops-pill warn">Posibil duplicat</span>
+                          )}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                ) : spatialAnalysis.data.serviceAvailable ? (
+                  <p className="muted empty-inline">Nu au fost identificate duplicate sau sesizări similare în apropiere.</p>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+
+          <section className="panel detail-panel">
+            <div className="section-heading">
+              <h2><Siren size={17} /> Intervenții în teren</h2>
+              {canWork && <span className="muted">{ivList.length} {ivList.length === 1 ? 'intervenție' : 'intervenții'}</span>}
+            </div>
+
+            {!canWork ? (
+              <p className="muted empty-inline">Informațiile despre intervențiile în teren sunt disponibile echipelor operaționale autentificate.</p>
+            ) : interventions.isLoading ? (
               <Loading />
             ) : ivList.length ? (
               <div className="intervention-list">
@@ -521,6 +697,13 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
           <section className="side-facts"><div><span>IDENTIFICATOR</span><strong className="mono">#INC-{String(i.id).padStart(3, '0')}</strong></div><div><span>DATA RAPORTĂRII</span><strong className="mono">{monoDate(i.createdAt)}</strong></div><div><span>DEPARTAMENT</span><strong>{i.departmentName || 'Nealocat'}</strong></div></section>
         </aside>
       </div>
+      {editOpen && isAdmin && (
+        <EditIncidentModal
+          incident={i}
+          onClose={() => setEditOpen(false)}
+          onSaved={invalidate}
+        />
+      )}
     </>
   )
 }
@@ -931,64 +1114,11 @@ function extractCoordsFromDescription(description?: string): [number, number] | 
   return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null
 }
 
-function MapPage() {
-  const query = useQuery({ queryKey: ['incidents', 'map'], queryFn: getPublicIncidents })
-  const hotspots = useHotspots()
-  const [showHotspots, setShowHotspots] = useState(true)
-  const hotspotList = hotspots.data?.hotspots || []
-
-  return <>
-    <PageHeading eyebrow="Localizare sesizări & Spatial AI" title="Harta orașului" description="Vizualizați punctele de intervenție și zonele critice detectate automat de microserviciul AI."/>
-    <div className="map-legend panel" style={{ flexWrap: 'wrap' }}>
-      <span><i className="legend-open"/>Deschisă</span>
-      <span><i className="legend-progress"/>În lucru</span>
-      <span><i className="legend-resolved"/>Rezolvată</span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#b91c1c', fontWeight: 600 }}>
-        <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: 'rgba(220,38,38,0.2)', border: '1.5px dashed #dc2626', display: 'inline-block' }}/>
-        Zonă critică AI ({hotspotList.length})
-      </span>
-      <button
-        type="button"
-        className="button secondary small-button"
-        onClick={() => setShowHotspots(v => !v)}
-      >
-        {showHotspots ? 'Ascunde zone AI' : 'Arată zone AI'}
-      </button>
-      <span className="map-count">{query.data?.length ?? '—'} sesizări</span>
-    </div>
-    {query.error ? <ErrorBanner error={query.error}/> : <div className="panel big-map"><MapContainer center={[46.7712, 23.6236]} zoom={12} scrollWheelZoom><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
-      {showHotspots && hotspotList.map((h, idx) => (
-        <Circle
-          key={`hotspot-${idx}`}
-          center={[h.centerLat, h.centerLng]}
-          radius={h.radiusMeters}
-          pathOptions={{ color: '#dc2626', fillColor: '#ef4444', fillOpacity: 0.18, weight: 2, dashArray: '6 4' }}
-        >
-          <Popup>
-            <strong style={{ color: '#b91c1c' }}>Zonă critică AI (Hotspot #{idx + 1})</strong><br/>
-            <span>{h.incidentCount} sesizări pe rază de {h.radiusMeters} m</span>
-            <ul style={{ margin: '6px 0 0', paddingLeft: '16px' }}>
-              {h.incidentIds.map((incId, tIdx) => (
-                <li key={incId}>
-                  <Link to={`/incidents/${incId}`}>
-                    #INC-{String(incId).padStart(3, '0')} · {h.titles[tIdx] || 'Sesizare'}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Popup>
-        </Circle>
-      ))}
-      {(query.data || []).map((i, index) => { const pin = markerIcon(i.status); const point: [number, number] = i.latitude != null && i.longitude != null ? [i.latitude, i.longitude] : extractCoordsFromDescription(i.description) ?? demoCoordinates(i, index); return <Marker key={i.id} position={point} icon={pin}><Popup><Link to={`/incidents/${i.id}`}><strong>{i.title}</strong><br/>#{String(i.id).padStart(3, '0')} · {statusLabels[i.status] || i.status}</Link><br/>{i.category || 'Neclasificată'} · {i.voteCount} voturi</Popup></Marker> })}
-    </MapContainer></div>}
-    <p className="map-note">Cercurile roșii punctate marchează clusterele spațiale de 350 m calculate de microserviciul Python (Haversine + TF-IDF).</p>
-  </>
-}
-function demoCoordinates(i:IncidentDTO,index:number):[number,number] { const seed=(i.id*37+index*17)%100; return [46.7712+(seed%10-5)*0.008,23.6236+(Math.floor(seed/10)-5)*0.011] }
-function markerIcon(status:string) { const color=status==='RESOLVED'?'#0f8a72':status==='IN_PROGRESS'?'#4b5fa5':'#df7950'; return L.divIcon({className:'map-marker',html:`<span style="--marker:${color}"></span>`,iconSize:[22,22],iconAnchor:[11,11]}) }
+function markerIcon(status:string) { const color=status==='RESOLVED'?'#059669':status==='IN_PROGRESS'?'#4f46e5':'#d97706'; return L.divIcon({className:'map-marker',html:`<span style="--marker:${color}"></span>`,iconSize:[22,22],iconAnchor:[11,11]}) }
 
 function TrendingPage(){const query=useQuery({queryKey:['trending'],queryFn:getTrending});return <><PageHeading eyebrow="Coadă de prioritate" title="Impact ridicat" description="Sesizări active ordonate după scorul de impact în comunitate." action={<div className="head-count"><span>Priorități</span><strong>{query.data?.length??'—'}</strong></div>}/>{query.isLoading?<Loading/>:query.error?<ErrorBanner error={query.error}/>:query.data?.length?<div className="panel table-panel"><table><thead><tr><th>RANG</th><th>SESIZARE</th><th>CATEGORIE</th><th>VOTURI</th><th>SCOR IMPACT</th><th/></tr></thead><tbody>{query.data.map((i:TrendingIncident,index)=><tr key={i.id}><td><span className={`rank ${index<3?'top-rank':''}`}>{String(index+1).padStart(2,'0')}</span></td><td><Link className="incident-title" to={`/incidents/${i.id}`}><strong>{i.title}</strong><span className="incident-id">#INC-{String(i.id).padStart(3,'0')}</span></Link></td><td>{i.category||'Neclasificată'}</td><td>{i.totalVotes}</td><td><div className="impact-score"><span style={{width:`${Math.min(100,i.impactScore*5)}%`}}/>{i.impactScore}</div></td><td><Link className="button secondary small-button" to={`/incidents/${i.id}`}>Vezi detalii</Link></td></tr>)}</tbody></table></div>:<EmptyState title="Coada de priorități este goală" description="Sesizările active cu voturi de impact vor apărea aici."/>}<div className="info-callout"><Siren size={17}/><p><strong>Cum se calculează prioritatea</strong><br/>Scorul agregă evaluările de impact (1–5) primite de la cetățeni pentru fiecare sesizare activă.</p></div></>}
 
-function DirectoriesPage(){const deps=useQuery({queryKey:['departments'],queryFn:getDepartments});const cats=useQuery({queryKey:['categories'],queryFn:getCategories});const inc=useQuery({queryKey:['incidents'],queryFn:getPublicIncidents});if(deps.error)return <ErrorBanner error={deps.error}/>;return <><PageHeading eyebrow="Structura municipală" title="Departamente și categorii" description="Echipele responsabile și domeniile de clasificare ale registrului civic."/><h2 className="directory-title">Departamente active <span>{deps.data?.filter(d=>d.isActive).length??'—'}</span></h2>{deps.isLoading?<Loading/>:<div className="directory-grid">{(deps.data||[]).filter(d=>d.isActive).map(d=><section className="panel directory-card" key={d.id}><div className="directory-icon"><Activity size={19}/></div><h3>{d.name}</h3><div className="dept-live-count"><strong>{inc.data?.filter(i=>i.departmentId===d.id).length??'—'}</strong><span>sesizări în registru</span></div><div className="directory-contact"><span>Contact</span><a href={`mailto:${d.contactEmail}`}>{d.contactEmail}</a>{d.emergencyPhone&&<a href={`tel:${d.emergencyPhone}`}>{d.emergencyPhone}</a>}</div><div className="dept-categories">{(cats.data||[]).filter(c=>c.department?.id===d.id).map(c=><span key={c.id}>{c.name}</span>)}</div></section>)}</div>}<h2 className="directory-title categories-title">Categorii de sesizări <span>{cats.data?.length??'—'}</span></h2>{cats.error?<ErrorBanner error={cats.error}/>:<div className="panel category-list">{(cats.data||[]).map(c=><div key={c.id} className="category-row"><div><strong>{c.name}</strong><span>{c.department?.name}</span></div><span className="severity">{c.defaultSeverity}</span><span className="sla">Termen orientativ: {c.slaHours} h</span><strong className="category-count">{inc.data?.filter(i=>i.category?.toUpperCase()===c.name.toUpperCase()).length??'—'} sesizări</strong></div>)}</div>}</>}
+function departmentVisual(name: string) { const label = name.toLowerCase(); if (label.includes('infrastructur') || label.includes('drum')) return { tone: 'infrastructure', Icon: Construction }; if (label.includes('salubritate') || label.includes('mediu')) return { tone: 'environment', Icon: Recycle }; if (label.includes('iluminat')) return { tone: 'lighting', Icon: Lightbulb }; if (label.includes('verde') || label.includes('parc')) return { tone: 'parks', Icon: Leaf }; return { tone: 'default', Icon: Activity } }
+function DirectoriesPage(){const deps=useQuery({queryKey:['departments'],queryFn:getDepartments});const cats=useQuery({queryKey:['categories'],queryFn:getCategories});const inc=useQuery({queryKey:['incidents'],queryFn:getPublicIncidents});if(deps.error)return <ErrorBanner error={deps.error}/>;return <><PageHeading eyebrow="Structura municipală" title="Departamente și categorii" description="Echipele responsabile și domeniile de clasificare ale registrului civic."/><h2 className="directory-title">Departamente active <span>{deps.data?.filter(d=>d.isActive).length??'—'}</span></h2>{deps.isLoading?<Loading/>:<div className="directory-grid">{(deps.data||[]).filter(d=>d.isActive).map(d=>{const visual=departmentVisual(d.name);const DepartmentIcon=visual.Icon;return <section className={`panel directory-card ${visual.tone}`} key={d.id}><div className={`directory-icon ${visual.tone}`}><DepartmentIcon size={20}/></div><h3>{d.name}</h3><div className="dept-live-count"><strong>{inc.data?.filter(i=>i.departmentId===d.id).length??'—'}</strong><span>sesizări în registru</span></div><div className="directory-contact"><span>Contact</span><a href={`mailto:${d.contactEmail}`}>{d.contactEmail}</a>{d.emergencyPhone&&<a href={`tel:${d.emergencyPhone}`}>{d.emergencyPhone}</a>}</div><div className="dept-categories">{(cats.data||[]).filter(c=>c.department?.id===d.id).map(c=><span className={visual.tone} key={c.id}>{c.name}</span>)}</div></section>})}</div>}<h2 className="directory-title categories-title">Categorii de sesizări <span>{cats.data?.length??'—'}</span></h2>{cats.error?<ErrorBanner error={cats.error}/>:<div className="panel category-list">{(cats.data||[]).map(c=>{const visual=departmentVisual(c.department?.name||c.name);return <div key={c.id} className={`category-row ${visual.tone}`}><div><strong>{c.name}</strong><span>{c.department?.name}</span></div><span className={`severity ${visual.tone}`}>{c.defaultSeverity}</span><span className="sla">Termen orientativ: {c.slaHours} h</span><strong className="category-count">{inc.data?.filter(i=>i.category?.toUpperCase()===c.name.toUpperCase()).length??'—'} sesizări</strong></div>})}</div>}</>}
 
 export default function App(){const login=useAuth0();useEffect(()=>{const handler=()=>void login.loginWithRedirect({ authorizationParams: { audience: import.meta.env.VITE_AUTH0_AUDIENCE } });window.addEventListener('login-request',handler);return()=>window.removeEventListener('login-request',handler)},[login.loginWithRedirect]);return <BrowserRouter><Shell/></BrowserRouter>}

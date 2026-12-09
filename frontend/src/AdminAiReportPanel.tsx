@@ -74,9 +74,11 @@ export function AdminAiReportPanel() {
           style={{
             flex: 1,
             minWidth: '240px',
-            padding: '0.6rem 0.85rem',
+            padding: '0.65rem 0.85rem',
             borderRadius: '10px',
-            border: '1px solid #d9e2dd',
+            border: '1px solid var(--border-strong)',
+            background: 'var(--surface)',
+            color: 'var(--text)',
             fontSize: '0.9rem'
           }}
         />
@@ -106,8 +108,8 @@ export function AdminAiReportPanel() {
             marginTop: '1rem',
             padding: '1rem 1.1rem',
             borderRadius: '12px',
-            background: '#f6f9f8',
-            border: '1px solid #d9e2dd'
+            background: 'var(--subtle)',
+            border: '1px solid var(--border)'
           }}
         >
           <div
@@ -119,13 +121,13 @@ export function AdminAiReportPanel() {
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.04em',
-              color: '#0f665f',
+              color: 'var(--primary)',
               marginBottom: '0.45rem'
             }}
           >
             <FileText size={14} /> Analiză și recomandări AI
           </div>
-          <div style={{ fontSize: '0.92rem', lineHeight: 1.6, whiteSpace: 'pre-line', color: '#1f332d' }}>
+          <div style={{ fontSize: '0.92rem', lineHeight: 1.6, whiteSpace: 'pre-line', color: 'var(--text)' }}>
             {answer}
           </div>
         </div>

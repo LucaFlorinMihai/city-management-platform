@@ -1,6 +1,7 @@
 package citymanagement.com.demo.controller;
 
 import citymanagement.com.demo.dto.IncidentDTO;
+import citymanagement.com.demo.exception.ResourceNotFoundException;
 import citymanagement.com.demo.model.AuditLog;
 import citymanagement.com.demo.model.Comment;
 import citymanagement.com.demo.model.Incident;
@@ -8,8 +9,8 @@ import citymanagement.com.demo.model.User;
 import citymanagement.com.demo.repository.AuditLogRepository;
 import citymanagement.com.demo.repository.CommentRepository;
 import citymanagement.com.demo.repository.IncidentRepository;
-import citymanagement.com.demo.repository.UserRepository;
 import citymanagement.com.demo.service.AiTriageService;
+import citymanagement.com.demo.service.AuthorizationService;
 import citymanagement.com.demo.service.IncidentService;
 import citymanagement.com.demo.service.SpatialAnalyticsClient;
 import org.springframework.http.ResponseEntity;
@@ -29,23 +30,23 @@ public class IncidentController {
     private final IncidentRepository incidentRepository;
     private final AuditLogRepository auditLogRepository;
     private final CommentRepository commentRepository;
-    private final UserRepository userRepository;
     private final AiTriageService aiTriageService;
+    private final AuthorizationService authorizationService;
 
     public IncidentController(IncidentService incidentService,
                               IncidentRepository incidentRepository,
                               AuditLogRepository auditLogRepository,
                               CommentRepository commentRepository,
-                              UserRepository userRepository,
                               AiTriageService aiTriageService,
-                              SpatialAnalyticsClient spatialAnalyticsClient) {
+                              SpatialAnalyticsClient spatialAnalyticsClient,
+                              AuthorizationService authorizationService) {
         this.incidentService = incidentService;
         this.spatialAnalyticsClient = spatialAnalyticsClient;
         this.incidentRepository = incidentRepository;
         this.auditLogRepository = auditLogRepository;
         this.commentRepository = commentRepository;
-        this.userRepository = userRepository;
         this.aiTriageService = aiTriageService;
+        this.authorizationService = authorizationService;
     }
 
     @GetMapping("/public")
@@ -69,11 +70,12 @@ public class IncidentController {
 
     @PostMapping
     public ResponseEntity<IncidentDTO> reportIncident(@RequestBody Incident incident, @AuthenticationPrincipal Jwt jwt) {
-        IncidentDTO created = incidentService.reportIncidentForUser(incident, jwt.getSubject());
+        User user = authorizationService.requireUser(jwt);
+        IncidentDTO created = incidentService.reportIncidentForUser(incident, user.getAuth0Id());
         if (created.category() == null || created.category().isBlank() || created.departmentName() == null) {
             aiTriageService.classifyIncidentAsync(created.id());
         }
-        spatialAnalyticsClient.analyzeIncident(created, incidentService.getAllIncidentDTOs(), jwt.getSubject());
+        spatialAnalyticsClient.analyzeIncident(created, incidentService.getAllIncidentDTOs(), user.getAuth0Id());
         return ResponseEntity.ok(created);
     }
 
@@ -89,12 +91,17 @@ public class IncidentController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<IncidentDTO> updateIncident(@PathVariable Long id, @RequestBody Incident incident) {
+    public ResponseEntity<IncidentDTO> updateIncident(
+            @PathVariable Long id,
+            @RequestBody Incident incident,
+            @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
         return ResponseEntity.ok(incidentService.updateIncident(id, incident));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteIncident(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteIncident(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
         incidentService.deleteIncident(id);
         return ResponseEntity.noContent().build();
     }
@@ -106,7 +113,8 @@ public class IncidentController {
 
     @GetMapping("/my-incidents")
     public ResponseEntity<List<IncidentDTO>> getMyIncidents(@AuthenticationPrincipal Jwt jwt) {
-        return ResponseEntity.ok(incidentService.getIncidentsByAuth0Id(jwt.getSubject()));
+        User user = authorizationService.requireUser(jwt);
+        return ResponseEntity.ok(incidentService.getIncidentsByAuth0Id(user.getAuth0Id()));
     }
 
     @GetMapping("/department/{departmentId}")
@@ -117,12 +125,15 @@ public class IncidentController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<IncidentDTO> updateStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, String> requestBody,
+            @RequestBody(required = false) Map<String, String> requestBody,
             @AuthenticationPrincipal Jwt jwt) {
+        User actor = authorizationService.requireStaff(jwt);
+        if (requestBody == null) {
+            throw new IllegalArgumentException("Corpul cererii este obligatoriu.");
+        }
         String newStatus = requestBody.get("status");
         String reason = requestBody.get("reason");
-        String auth0Id = jwt != null ? jwt.getSubject() : null;
-        return ResponseEntity.ok(incidentService.updateIncidentStatus(id, newStatus, reason, auth0Id));
+        return ResponseEntity.ok(incidentService.updateIncidentStatus(id, newStatus, reason, actor.getAuth0Id()));
     }
 
     @PostMapping("/{id}/vote")
@@ -130,8 +141,9 @@ public class IncidentController {
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, Integer> body,
             @AuthenticationPrincipal Jwt jwt) {
+        User user = authorizationService.requireUser(jwt);
         int impact = (body != null && body.get("impactLevel") != null) ? body.get("impactLevel") : 1;
-        return ResponseEntity.ok(incidentService.voteIncident(id, jwt.getSubject(), impact));
+        return ResponseEntity.ok(incidentService.voteIncident(id, user.getAuth0Id(), impact));
     }
 
     @GetMapping("/{id}/audit")
@@ -140,25 +152,48 @@ public class IncidentController {
     }
 
     @GetMapping("/{id}/comments")
-    public ResponseEntity<List<Comment>> getIncidentComments(@PathVariable Long id) {
-        return ResponseEntity.ok(commentRepository.findByIncidentIdOrderByCreatedAtAsc(id));
+    public ResponseEntity<List<Comment>> getIncidentComments(
+            @PathVariable Long id,
+            @AuthenticationPrincipal Jwt jwt) {
+        boolean canSeeInternal = authorizationService.findOptionalUser(jwt)
+                .map(authorizationService::isStaff)
+                .orElse(false);
+
+        List<Comment> all = commentRepository.findByIncidentIdOrderByCreatedAtAsc(id);
+        if (canSeeInternal) {
+            return ResponseEntity.ok(all);
+        }
+        return ResponseEntity.ok(all.stream()
+                .filter(comment -> !Boolean.TRUE.equals(comment.getIsInternal()))
+                .toList());
     }
 
     @PostMapping("/{id}/comments")
     public ResponseEntity<Comment> addComment(
             @PathVariable Long id,
-            @RequestBody Map<String, Object> body,
+            @RequestBody(required = false) Map<String, Object> body,
             @AuthenticationPrincipal Jwt jwt) {
+        User author = authorizationService.requireUser(jwt);
         Incident incident = incidentRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Incidentul nu a fost găsit!"));
-        User author = userRepository.findByAuth0Id(jwt.getSubject())
-                .orElseThrow(() -> new RuntimeException("Utilizatorul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Incidentul nu a fost găsit!"));
+
+        Object rawText = body != null ? body.get("commentText") : null;
+        String commentText = rawText instanceof String s ? s.trim() : "";
+        if (commentText.isEmpty()) {
+            throw new IllegalArgumentException("Textul comentariului este obligatoriu.");
+        }
+        if (commentText.length() > 1000) {
+            throw new IllegalArgumentException("Comentariul nu poate depăși 1000 de caractere.");
+        }
+
+        boolean requestedInternal = body != null && Boolean.TRUE.equals(body.get("isInternal"));
+        boolean isInternal = authorizationService.isStaff(author) && requestedInternal;
 
         Comment comment = Comment.builder()
                 .incident(incident)
                 .author(author)
-                .commentText(String.valueOf(body.get("commentText")))
-                .isInternal(Boolean.TRUE.equals(body.get("isInternal")))
+                .commentText(commentText)
+                .isInternal(isInternal)
                 .build();
         return ResponseEntity.ok(commentRepository.save(comment));
     }

@@ -1,6 +1,7 @@
 package citymanagement.com.demo.service;
 
 import citymanagement.com.demo.dto.IncidentDTO;
+import citymanagement.com.demo.exception.ResourceNotFoundException;
 import citymanagement.com.demo.model.*;
 import citymanagement.com.demo.repository.*;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -8,11 +9,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
 public class IncidentService {
+
+    private static final Set<String> ALLOWED_STATUSES =
+            Set.of("OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED", "CLOSED");
 
     private static final Pattern EMBEDDED_COORDS =
             Pattern.compile("Locație selectată:\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE);
@@ -21,6 +26,8 @@ public class IncidentService {
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
     private final IncidentVoteRepository voteRepository;
+    private final CommentRepository commentRepository;
+    private final InterventionRepository interventionRepository;
     private final AuditLogRepository auditLogRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -28,12 +35,16 @@ public class IncidentService {
                            UserRepository userRepository,
                            DepartmentRepository departmentRepository,
                            IncidentVoteRepository voteRepository,
+                           CommentRepository commentRepository,
+                           InterventionRepository interventionRepository,
                            AuditLogRepository auditLogRepository,
                            SimpMessagingTemplate messagingTemplate) {
         this.incidentRepository = incidentRepository;
         this.userRepository = userRepository;
         this.departmentRepository = departmentRepository;
         this.voteRepository = voteRepository;
+        this.commentRepository = commentRepository;
+        this.interventionRepository = interventionRepository;
         this.auditLogRepository = auditLogRepository;
         this.messagingTemplate = messagingTemplate;
     }
@@ -58,12 +69,15 @@ public class IncidentService {
 
     @Transactional
     public IncidentDTO reportIncidentForUser(Incident incident, String auth0Id) {
-        User citizen = userRepository.findByAuth0Id(auth0Id)
-                .orElseThrow(() -> new RuntimeException("Utilizatorul nu a fost găsit în baza de date!"));
-        incident.setCitizen(citizen);
-        if (incident.getStatus() == null || incident.getStatus().isBlank()) {
-            incident.setStatus("OPEN");
+        if (incident == null || incident.getTitle() == null || incident.getTitle().isBlank()
+                || incident.getDescription() == null || incident.getDescription().isBlank()) {
+            throw new IllegalArgumentException("Titlul și descrierea sesizării sunt obligatorii.");
         }
+        User citizen = userRepository.findByAuth0Id(auth0Id)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilizatorul nu a fost găsit în baza de date!"));
+        incident.setId(null);
+        incident.setCitizen(citizen);
+        incident.setStatus("OPEN");
         populateEmbeddedCoordsIfMissing(incident);
         Incident saved = incidentRepository.save(incident);
         messagingTemplate.convertAndSend("/topic/incidents",
@@ -78,7 +92,7 @@ public class IncidentService {
     public IncidentDTO getIncidentById(Long id) {
         return incidentRepository.findById(id)
                 .map(this::toDTO)
-                .orElseThrow(() -> new RuntimeException("Incidentul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Incidentul nu a fost găsit!"));
     }
 
     public List<IncidentDTO> filterIncidents(String status, String category, Long departmentId, String keyword) {
@@ -98,7 +112,7 @@ public class IncidentService {
     @Transactional
     public IncidentDTO updateIncident(Long id, Incident updated) {
         Incident existing = incidentRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Incidentul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Incidentul nu a fost găsit!"));
         if (updated.getTitle() != null) existing.setTitle(updated.getTitle());
         if (updated.getDescription() != null) existing.setDescription(updated.getDescription());
         if (updated.getCategory() != null) existing.setCategory(updated.getCategory().toUpperCase());
@@ -106,7 +120,7 @@ public class IncidentService {
         if (updated.getLongitude() != null) existing.setLongitude(updated.getLongitude());
         if (updated.getDepartment() != null && updated.getDepartment().getId() != null) {
             Department dept = departmentRepository.findById(updated.getDepartment().getId())
-                    .orElseThrow(() -> new RuntimeException("Departamentul nu există!"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Departamentul nu există!"));
             existing.setDepartment(dept);
         }
         return toDTO(incidentRepository.save(existing));
@@ -115,8 +129,12 @@ public class IncidentService {
     @Transactional
     public void deleteIncident(Long id) {
         if (!incidentRepository.existsById(id)) {
-            throw new RuntimeException("Incidentul nu a fost găsit!");
+            throw new ResourceNotFoundException("Incidentul nu a fost găsit!");
         }
+        commentRepository.deleteByIncidentId(id);
+        voteRepository.deleteByIncidentId(id);
+        interventionRepository.deleteByIncidentId(id);
+        auditLogRepository.deleteByIncidentId(id);
         incidentRepository.deleteById(id);
     }
 
@@ -125,15 +143,21 @@ public class IncidentService {
         if (newStatus == null || newStatus.isBlank()) {
             throw new IllegalArgumentException("Statusul este obligatoriu.");
         }
+        String normalizedStatus = newStatus.trim().toUpperCase();
+        if (!ALLOWED_STATUSES.contains(normalizedStatus)) {
+            throw new IllegalArgumentException(
+                    "Status invalid. Valori permise: OPEN, IN_PROGRESS, RESOLVED, REJECTED, CLOSED.");
+        }
         Incident incident = incidentRepository.findById(incidentId)
-                .orElseThrow(() -> new RuntimeException("Incidentul cu ID-ul " + incidentId + " nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Incidentul cu ID-ul " + incidentId + " nu a fost găsit!"));
 
         String oldStatus = incident.getStatus() != null ? incident.getStatus() : "OPEN";
-        incident.setStatus(newStatus);
+        incident.setStatus(normalizedStatus);
         Incident savedIncident = incidentRepository.save(incident);
 
         User actor = (auth0Id != null)
-                ? userRepository.findByAuth0Id(auth0Id).orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null))
+                ? userRepository.findByAuth0Id(auth0Id).orElse(null)
                 : userRepository.findAll().stream().findFirst().orElse(null);
 
         if (actor != null) {
@@ -141,14 +165,14 @@ public class IncidentService {
                     .incident(savedIncident)
                     .changedBy(actor)
                     .oldStatus(oldStatus)
-                    .newStatus(newStatus)
+                    .newStatus(normalizedStatus)
                     .changeReason(reason != null && !reason.isBlank() ? reason : "Actualizare status din sistem")
                     .build();
             auditLogRepository.save(log);
         }
 
         messagingTemplate.convertAndSend("/topic/incidents",
-                "Incidentul #" + incidentId + " are acum statusul: " + newStatus);
+                "Incidentul #" + incidentId + " are acum statusul: " + normalizedStatus);
 
         return toDTO(savedIncident);
     }
@@ -156,9 +180,9 @@ public class IncidentService {
     @Transactional
     public IncidentDTO voteIncident(Long incidentId, String auth0Id, int impactLevel) {
         Incident incident = incidentRepository.findById(incidentId)
-                .orElseThrow(() -> new RuntimeException("Incidentul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Incidentul nu a fost găsit!"));
         User citizen = userRepository.findByAuth0Id(auth0Id)
-                .orElseThrow(() -> new RuntimeException("Utilizatorul nu a fost găsit!"));
+                .orElseThrow(() -> new ResourceNotFoundException("Utilizatorul nu a fost găsit!"));
 
         int clampedImpact = Math.max(1, Math.min(5, impactLevel));
         IncidentVote vote = voteRepository.findByIncidentIdAndCitizenId(incidentId, citizen.getId())

@@ -1,6 +1,7 @@
 package citymanagement.com.demo.controller;
 
 import citymanagement.com.demo.model.User;
+import citymanagement.com.demo.service.AuthorizationService;
 import citymanagement.com.demo.service.UserService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,9 +16,11 @@ import java.util.Map;
 public class UserController {
 
     private final UserService userService;
+    private final AuthorizationService authorizationService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, AuthorizationService authorizationService) {
         this.userService = userService;
+        this.authorizationService = authorizationService;
     }
 
     @PostMapping("/sync")
@@ -39,13 +42,23 @@ public class UserController {
 
     @GetMapping("/me")
     public ResponseEntity<User> getCurrentUser(@AuthenticationPrincipal Jwt jwt) {
-        String auth0Id = jwt.getSubject();
-        return ResponseEntity.ok(userService.getUserByAuth0Id(auth0Id));
+        return ResponseEntity.ok(authorizationService.requireUser(jwt));
     }
 
     @GetMapping
-    public ResponseEntity<List<User>> getAllUsers() {
+    public ResponseEntity<List<User>> getAllUsers(@AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
         return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @PatchMapping("/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
+        String role = body != null ? body.get("role") : null;
+        return ResponseEntity.ok(userService.updateUserRole(id, role));
     }
 
     private String firstNonBlank(String... values) {

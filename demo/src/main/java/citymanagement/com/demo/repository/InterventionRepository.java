@@ -13,4 +13,6 @@ public interface InterventionRepository extends JpaRepository<Intervention, Long
            "FROM Intervention i WHERE i.status != 'FINISHED' " +
            "GROUP BY i.worker.email ORDER BY activeTasks DESC")
     List<Map<String, Object>> getWorkerWorkloadReport();
+
+    void deleteByIncidentId(Long incidentId);
 }

@@ -1,8 +1,12 @@
 package citymanagement.com.demo.controller;
 
+import citymanagement.com.demo.exception.ResourceNotFoundException;
 import citymanagement.com.demo.model.Department;
 import citymanagement.com.demo.repository.DepartmentRepository;
+import citymanagement.com.demo.service.AuthorizationService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,9 +16,12 @@ import java.util.List;
 public class DepartmentController {
 
     private final DepartmentRepository departmentRepository;
+    private final AuthorizationService authorizationService;
 
-    public DepartmentController(DepartmentRepository departmentRepository) {
+    public DepartmentController(DepartmentRepository departmentRepository,
+                                AuthorizationService authorizationService) {
         this.departmentRepository = departmentRepository;
+        this.authorizationService = authorizationService;
     }
 
     @GetMapping
@@ -23,27 +30,45 @@ public class DepartmentController {
     }
 
     @PostMapping
-    public ResponseEntity<Department> createDepartment(@RequestBody Department department) {
+    public ResponseEntity<Department> createDepartment(
+            @RequestBody Department department,
+            @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
+        if (department.getName() == null || department.getName().isBlank()
+                || department.getContactEmail() == null || department.getContactEmail().isBlank()) {
+            throw new IllegalArgumentException("Numele și email-ul de contact sunt obligatorii.");
+        }
         return ResponseEntity.ok(departmentRepository.save(department));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Department> updateDepartment(@PathVariable Long id, @RequestBody Department updatedDept) {
-        return departmentRepository.findById(id).map(dept -> {
+    public ResponseEntity<Department> updateDepartment(
+            @PathVariable Long id,
+            @RequestBody Department updatedDept,
+            @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
+        Department dept = departmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Departamentul nu a fost găsit!"));
+        if (updatedDept.getName() != null && !updatedDept.getName().isBlank()) {
             dept.setName(updatedDept.getName());
+        }
+        if (updatedDept.getContactEmail() != null && !updatedDept.getContactEmail().isBlank()) {
             dept.setContactEmail(updatedDept.getContactEmail());
+        }
+        if (updatedDept.getEmergencyPhone() != null) {
             dept.setEmergencyPhone(updatedDept.getEmergencyPhone());
-            if (updatedDept.getIsActive() != null) {
-                dept.setIsActive(updatedDept.getIsActive());
-            }
-            return ResponseEntity.ok(departmentRepository.save(dept));
-        }).orElse(ResponseEntity.notFound().build());
+        }
+        if (updatedDept.getIsActive() != null) {
+            dept.setIsActive(updatedDept.getIsActive());
+        }
+        return ResponseEntity.ok(departmentRepository.save(dept));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteDepartment(@PathVariable Long id) {
+    public ResponseEntity<Void> deleteDepartment(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        authorizationService.requireAdmin(jwt);
         if (!departmentRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
+            throw new ResourceNotFoundException("Departamentul nu a fost găsit!");
         }
         departmentRepository.deleteById(id);
         return ResponseEntity.noContent().build();

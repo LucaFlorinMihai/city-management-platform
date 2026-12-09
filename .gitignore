@@ -5,3 +5,6 @@ demo/target/
 **/__pycache__/
 
 demo/oracleJdk-21/
+
+.gemini/
+.impeccable/

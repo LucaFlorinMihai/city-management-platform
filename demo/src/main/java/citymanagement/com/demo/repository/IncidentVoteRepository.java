@@ -12,4 +12,6 @@ public interface IncidentVoteRepository extends JpaRepository<IncidentVote, Long
 
     @Query("SELECT COALESCE(SUM(v.impactLevel), 0) FROM IncidentVote v WHERE v.incident.id = :incidentId")
     long sumImpactByIncidentId(@Param("incidentId") Long incidentId);
+
+    void deleteByIncidentId(Long incidentId);
 }

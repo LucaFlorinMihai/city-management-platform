@@ -96,7 +96,7 @@ export function fetchIncidents(params: { keyword?: string; status?: string; cate
 }
 
 export function fetchIncidentById(id: number) {
-  return request<IncidentItem>(`/api/incidents/${id}`)
+  return request<IncidentItem>(`/api/incidents/public/${id}`)
 }
 
 export function fetchCategories() {
