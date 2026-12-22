@@ -1,36 +1,36 @@
-# orașul în grijă — Platformă Civică Distribuită (Cluj-Napoca)
+# orașul în grijă — Distributed Civic Platform (Cluj-Napoca)
 
-Aplicație distribuită pentru raportarea, clasificarea asistată de AI, analiza spațială și urmărirea intervențiilor asupra problemelor urbane.
+A distributed application for reporting urban issues, classifying them with AI assistance, analyzing them spatially, and tracking the work done to fix them. The name means "the city in good care" in Romanian.
 
-> **Documentație arhitecturală și diagrame (bloc, use-case, secvențiale, schemă BD):** consultați [DOCUMENTATIE.md](./DOCUMENTATIE.md).
+> **Architecture documentation and diagrams (block, use case, sequence, database schema):** see [DOCUMENTATIE.md](./DOCUMENTATIE.md) (in Romanian).
 
-## Structura proiectului
+## Project structure
 
-- **`demo/`** — Core Backend Spring Boot 4.1.3 (Java 21, port `8081`), SQLite (`smartcity.db`), Auth0 JWT + RBAC (`CITIZEN`, `OPERATOR`, `ADMIN`), WebSocket STOMP (`/ws`), MCP Server (`/mcp`, `/sse`) și integrare OpenAI (`gpt-4o-mini`) + Nominatim.
-- **`spatial-ai-service/`** — Microserviciu Python FastAPI (port `8000`) pentru detecția duplicatelor (TF-IDF + cosine similarity), clustere spațiale (Haversine 350 m) și calcul scor de prioritate / SLA.
-- **`frontend/`** — Aplicație Web React + TypeScript + Vite + Leaflet, servită în Docker prin Nginx pe portul `5173`.
-- **`mobile-app/mobile-app/`** — Aplicație mobilă Expo / React Native (autentificare Auth0 PKCE, GPS nativ, filtrare, vot, comentarii, notificări live WebSocket și flux intervenții pentru operatori).
-- **`docker-compose.yml`** — Orchestrarea containerelor (`spatial-ai-service`, `core-service`, `frontend-web`).
+- **`demo/`** — Spring Boot 4.1.3 core backend (Java 21, port `8081`) with SQLite (`smartcity.db`), Auth0 JWT + RBAC (`CITIZEN`, `OPERATOR`, `ADMIN`), WebSocket STOMP (`/ws`), an MCP server (`/mcp`, `/sse`), and OpenAI (`gpt-4o-mini`) and Nominatim integrations.
+- **`spatial-ai-service/`** — Python FastAPI microservice (port `8000`) for duplicate detection (TF-IDF + cosine similarity), spatial clustering (Haversine, 350 m), and priority / SLA scoring.
+- **`frontend/`** — React + TypeScript + Vite + Leaflet web app, served by Nginx on port `5173` when running in Docker.
+- **`mobile-app/mobile-app/`** — Expo / React Native mobile app with Auth0 PKCE login, native GPS, filtering, voting, comments, live WebSocket notifications, and an intervention workflow for operators.
+- **`docker-compose.yml`** — Runs the containers (`spatial-ai-service`, `core-service`, `frontend-web`).
 
-## Configurare
+## Configuration
 
-Copiați fișierele exemplu și completați valorile:
+Copy the example files and fill in the values:
 
-| Exemplu | Destinație | Conținut |
+| Example | Destination | Contents |
 |---|---|---|
-| `.env.example` | `.env` | `OPENAI_API_KEY` (opțional) |
-| `frontend/.env.example` | `frontend/.env` | Client ID-ul aplicației SPA din Auth0 |
-| `mobile-app/mobile-app/.env.example` | `mobile-app/mobile-app/.env` | Adresa backendului; pe telefon fizic, IP-ul local al calculatorului |
+| `.env.example` | `.env` | `OPENAI_API_KEY` (optional) |
+| `frontend/.env.example` | `frontend/.env` | Client ID of your Auth0 SPA application |
+| `mobile-app/mobile-app/.env.example` | `mobile-app/mobile-app/.env` | Backend address; on a physical phone, use your computer's local IP |
 
-Baza de date se creează la prima pornire, cu departamentele și categoriile implicite. Conturile noi primesc rolul `CITIZEN`. Pentru primul administrator, autentificați-vă o dată, apoi rulați în baza SQLite (`demo/data/smartcity.db` cu Docker, `demo/smartcity.db` local):
+The database is created on first start, with the default departments and categories. New accounts get the `CITIZEN` role. To create the first administrator, sign in once, then run this against the SQLite database (`demo/data/smartcity.db` with Docker, `demo/smartcity.db` locally):
 
 ```sql
-UPDATE users SET role = 'ADMIN' WHERE email = 'adresa-voastra@example.com';
+UPDATE users SET role = 'ADMIN' WHERE email = 'your-address@example.com';
 ```
 
-## Rulare rapidă
+## Quick start
 
-### Cu Docker Compose
+### With Docker Compose
 ```bash
 docker compose up --build
 ```
@@ -38,12 +38,12 @@ docker compose up --build
 - Core Backend API: `http://localhost:8081`
 - Spatial AI Service: `http://localhost:8000`
 
-### Dezvoltare locală
+### Local development
 1. **Spatial AI (`spatial-ai-service/`):** `uvicorn main:app --host 0.0.0.0 --port 8000`
 2. **Backend (`demo/`):** `./mvnw spring-boot:run`
-3. **Frontend Web (`frontend/`):** `npm run dev`
-4. **Aplicație Mobilă (`mobile-app/mobile-app/`):** `npx expo start`
+3. **Web frontend (`frontend/`):** `npm run dev`
+4. **Mobile app (`mobile-app/mobile-app/`):** `npx expo start`
 
-## Licență
+## License
 
-Distribuit sub licența [MIT](./LICENSE).
+Released under the [MIT](./LICENSE) license.
