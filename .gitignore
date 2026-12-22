@@ -8,3 +8,14 @@ demo/oracleJdk-21/
 
 .gemini/
 .impeccable/
+
+# Baze de date locale
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Generate de tsc -b
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts

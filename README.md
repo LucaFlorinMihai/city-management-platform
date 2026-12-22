@@ -12,6 +12,22 @@ Aplicație distribuită pentru raportarea, clasificarea asistată de AI, analiza
 - **`mobile-app/mobile-app/`** — Aplicație mobilă Expo / React Native (autentificare Auth0 PKCE, GPS nativ, filtrare, vot, comentarii, notificări live WebSocket și flux intervenții pentru operatori).
 - **`docker-compose.yml`** — Orchestrarea containerelor (`spatial-ai-service`, `core-service`, `frontend-web`).
 
+## Configurare
+
+Copiați fișierele exemplu și completați valorile:
+
+| Exemplu | Destinație | Conținut |
+|---|---|---|
+| `.env.example` | `.env` | `OPENAI_API_KEY` (opțional) |
+| `frontend/.env.example` | `frontend/.env` | Client ID-ul aplicației SPA din Auth0 |
+| `mobile-app/mobile-app/.env.example` | `mobile-app/mobile-app/.env` | Adresa backendului; pe telefon fizic, IP-ul local al calculatorului |
+
+Baza de date se creează la prima pornire, cu departamentele și categoriile implicite. Conturile noi primesc rolul `CITIZEN`. Pentru primul administrator, autentificați-vă o dată, apoi rulați în baza SQLite (`demo/data/smartcity.db` cu Docker, `demo/smartcity.db` local):
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE email = 'adresa-voastra@example.com';
+```
+
 ## Rulare rapidă
 
 ### Cu Docker Compose
@@ -27,3 +43,7 @@ docker compose up --build
 2. **Backend (`demo/`):** `./mvnw spring-boot:run`
 3. **Frontend Web (`frontend/`):** `npm run dev`
 4. **Aplicație Mobilă (`mobile-app/mobile-app/`):** `npx expo start`
+
+## Licență
+
+Distribuit sub licența [MIT](./LICENSE).
