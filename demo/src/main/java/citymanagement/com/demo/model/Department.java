@@ -1,5 +1,6 @@
 package citymanagement.com.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 @Entity
 @Table(name = "departments")
@@ -19,6 +20,7 @@ public class Department {
 
     @ManyToOne
     @JoinColumn(name = "head_staff_id")
+    @JsonIgnoreProperties(value = {"email", "auth0Id", "role"}, allowSetters = true)
     private User headStaff;
 
     private Boolean isActive = true;

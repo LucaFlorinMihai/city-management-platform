@@ -14,6 +14,8 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
 
     List<Incident> findByDepartmentIdAndStatusNotIn(Long departmentId, List<String> statuses);
 
+    boolean existsByDepartmentId(Long departmentId);
+
     List<Incident> findByCitizenId(Long citizenId);
 
     List<Incident> findByCitizenAuth0Id(String auth0Id);

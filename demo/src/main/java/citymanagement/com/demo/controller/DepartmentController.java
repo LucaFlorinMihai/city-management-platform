@@ -2,7 +2,9 @@ package citymanagement.com.demo.controller;
 
 import citymanagement.com.demo.exception.ResourceNotFoundException;
 import citymanagement.com.demo.model.Department;
+import citymanagement.com.demo.repository.CategoryRepository;
 import citymanagement.com.demo.repository.DepartmentRepository;
+import citymanagement.com.demo.repository.IncidentRepository;
 import citymanagement.com.demo.service.AuthorizationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,11 +18,17 @@ import java.util.List;
 public class DepartmentController {
 
     private final DepartmentRepository departmentRepository;
+    private final CategoryRepository categoryRepository;
+    private final IncidentRepository incidentRepository;
     private final AuthorizationService authorizationService;
 
     public DepartmentController(DepartmentRepository departmentRepository,
+                                CategoryRepository categoryRepository,
+                                IncidentRepository incidentRepository,
                                 AuthorizationService authorizationService) {
         this.departmentRepository = departmentRepository;
+        this.categoryRepository = categoryRepository;
+        this.incidentRepository = incidentRepository;
         this.authorizationService = authorizationService;
     }
 
@@ -69,6 +77,11 @@ public class DepartmentController {
         authorizationService.requireAdmin(jwt);
         if (!departmentRepository.existsById(id)) {
             throw new ResourceNotFoundException("Departamentul nu a fost găsit!");
+        }
+        // SQLite nu are constrângeri FOREIGN KEY în schema generată, deci dependențele se verifică aici.
+        if (categoryRepository.existsByDepartmentId(id) || incidentRepository.existsByDepartmentId(id)) {
+            throw new IllegalStateException(
+                    "Departamentul are categorii sau sesizări asociate și nu poate fi șters. Îl puteți dezactiva.");
         }
         departmentRepository.deleteById(id);
         return ResponseEntity.noContent().build();

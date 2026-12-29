@@ -29,7 +29,6 @@ export interface CommentItem {
   createdAt: string
   author?: {
     fullName?: string
-    email?: string
   }
 }
 

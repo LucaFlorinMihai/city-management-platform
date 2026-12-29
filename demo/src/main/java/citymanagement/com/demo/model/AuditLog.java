@@ -1,5 +1,6 @@
 package citymanagement.com.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -17,6 +18,7 @@ public class AuditLog {
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "changed_by_user_id", nullable = false)
+    @JsonIgnoreProperties(value = {"email", "auth0Id", "role"}, allowSetters = true)
     private User changedBy;
 
     @Column(nullable = false)

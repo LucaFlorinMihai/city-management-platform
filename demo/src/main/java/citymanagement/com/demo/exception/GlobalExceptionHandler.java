@@ -1,5 +1,7 @@
 package citymanagement.com.demo.exception;
 
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -9,12 +11,15 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final int SQLITE_CONSTRAINT = 19;
 
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<Map<String, Object>> handleUnauthorized(UnauthorizedException ex) {
@@ -43,8 +48,15 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, message);
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException ex) {
+    /** Spring nu recunoaște codurile SQLite, așa că o valoare duplicată ajunge aici ca eroare generică. */
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleDataAccess(DataAccessException ex) {
+        boolean constraintViolated = ex instanceof DataIntegrityViolationException
+                || (NestedExceptionUtils.getRootCause(ex) instanceof SQLException sql
+                    && (sql.getErrorCode() & 0xFF) == SQLITE_CONSTRAINT);
+        if (!constraintViolated) {
+            throw ex;
+        }
         return build(HttpStatus.CONFLICT,
                 "Operația nu poate fi efectuată deoarece există înregistrări dependente sau duplicate.");
     }

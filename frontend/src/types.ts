@@ -9,11 +9,13 @@ export interface IncidentDTO {
   voteCount: number; createdAt: string; latitude: number | null; longitude: number | null;
 }
 export interface User { id: number; auth0Id: string | null; email: string | null; fullName: string | null; role: UserRole }
-export interface Department { id: number; name: string; contactEmail: string; emergencyPhone: string | null; headStaff: User | null; isActive: boolean }
+// Numele public al unei persoane; e-mailul și contul Auth0 nu sunt trimise.
+export type PublicUser = Pick<User, 'id' | 'fullName'>
+export interface Department { id: number; name: string; contactEmail: string; emergencyPhone: string | null; headStaff: PublicUser | null; isActive: boolean }
 export interface Category { id: number; department: Department; name: string; slaHours: number; defaultSeverity: CategorySeverity }
-export interface IncidentEntity { id: number; title: string | null; description: string | null; status: string | null; category: string | null; citizen: User | null; department: Department | null; createdAt: string | null }
-export interface AuditLog { id: number; incident: IncidentEntity; changedBy: User; oldStatus: string; newStatus: string; changeReason: string; loggedAt: string }
-export interface Comment { id: number; incident: IncidentEntity; author: User; commentText: string; isInternal: boolean | null; createdAt: string }
+export interface IncidentEntity { id: number; title: string | null; description: string | null; status: string | null; category: string | null; citizen: PublicUser | null; department: Department | null; createdAt: string | null }
+export interface AuditLog { id: number; incident: IncidentEntity; changedBy: PublicUser; oldStatus: string; newStatus: string; changeReason: string; loggedAt: string }
+export interface Comment { id: number; incident: IncidentEntity; author: PublicUser; commentText: string; isInternal: boolean | null; createdAt: string }
 export interface TrendingIncident { id: number; title: string; category: string | null; totalVotes: number; impactScore: number }
 
 export interface SpatialNearbyMatch {

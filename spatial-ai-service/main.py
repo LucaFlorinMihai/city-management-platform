@@ -1,5 +1,6 @@
 import math
 import re
+import unicodedata
 from typing import List, Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -107,8 +108,12 @@ def compute_similarities(target_text: str, candidate_texts: List[str]) -> List[f
         return scores
 
 
+def strip_diacritics(text: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if not unicodedata.combining(ch))
+
+
 def calculate_priority(target: IncidentPayload, nearby_count: int, is_duplicate: bool) -> tuple[int, int]:
-    text = f"{target.title} {target.description}".lower()
+    text = strip_diacritics(f"{target.title} {target.description}".lower())
     score = 35 + min(target.voteCount * 4, 20)
     for kw, weight in HIGH_RISK_KEYWORDS.items():
         if kw in text:

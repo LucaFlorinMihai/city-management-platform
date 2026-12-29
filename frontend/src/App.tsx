@@ -327,7 +327,7 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
   const canWork = signedIn && ['ADMIN', 'OPERATOR'].includes(role)
   const isAdmin = signedIn && role === 'ADMIN'
 
-  const incident = useQuery({ queryKey: ['incident', id], queryFn: () => getIncident(id) })
+  const incident = useQuery({ queryKey: ['incident', id, canWork], queryFn: () => getIncident(id) })
   const audit = useQuery({ queryKey: ['audit', id], queryFn: () => getAudit(id) })
   const comments = useQuery({ queryKey: ['comments', id], queryFn: () => getComments(id) })
   const trending = useQuery({ queryKey: ['trending'], queryFn: getTrending })
@@ -681,13 +681,13 @@ function IncidentPage({ role, signedIn, currentUserId }: { role: string; signedI
 
           <section className="panel detail-panel">
             <div className="section-heading"><h2><MessageSquare size={17} /> Conversație publică</h2><span className="muted">{comments.data?.length ?? 0} mesaje</span></div>
-            {comments.isLoading ? <Loading /> : comments.data?.length ? <div className="comment-list">{comments.data.map(c => <div className={`comment-item ${c.isInternal ? 'internal-comment' : ''}`} key={c.id}><div className="comment-avatar">{c.author?.fullName?.slice(0, 1) || 'U'}</div><div className="comment-body"><div className="comment-by"><strong>{c.author?.fullName || c.author?.email || 'Utilizator'}</strong>{c.isInternal && <span className="internal-tag">NOTĂ INTERNĂ</span>}<time className="mono">{fmtDate(c.createdAt)}</time></div><p>{c.commentText}</p></div></div>)}</div> : <p className="muted empty-inline">Nu există comentarii. Adăugați primul mesaj în conversație.</p>}
+            {comments.isLoading ? <Loading /> : comments.data?.length ? <div className="comment-list">{comments.data.map(c => <div className={`comment-item ${c.isInternal ? 'internal-comment' : ''}`} key={c.id}><div className="comment-avatar">{c.author?.fullName?.slice(0, 1) || 'U'}</div><div className="comment-body"><div className="comment-by"><strong>{c.author?.fullName || 'Utilizator'}</strong>{c.isInternal && <span className="internal-tag">NOTĂ INTERNĂ</span>}<time className="mono">{fmtDate(c.createdAt)}</time></div><p>{c.commentText}</p></div></div>)}</div> : <p className="muted empty-inline">Nu există comentarii. Adăugați primul mesaj în conversație.</p>}
             {signedIn ? <form className="comment-compose" onSubmit={e => { e.preventDefault(); if (comment.trim()) addComment.mutate() }}><textarea value={comment} onChange={e => setComment(e.target.value)} required maxLength={1000} placeholder="Scrieți un răspuns pentru această sesizare…" /><div className="compose-footer">{canWork && <label className="checkbox-line"><input type="checkbox" checked={internal} onChange={e => setInternal(e.target.checked)} /> Notă internă</label>}<button className="button primary small-button" disabled={addComment.isPending}><Send size={14} />Trimite</button></div>{addComment.error && <ErrorBanner error={addComment.error} />}</form> : <p className="inline-callout"><LogIn size={15} /> Autentificați-vă pentru a participa la conversație.</p>}
           </section>
 
           <section className="panel detail-panel">
             <div className="section-heading"><h2><Activity size={17} /> Istoric de audit</h2><span className="muted">{audit.data?.length ?? 0} modificări</span></div>
-            {audit.isLoading ? <Loading /> : audit.data?.length ? <div className="timeline">{audit.data.map((a: AuditLog) => <div className="timeline-item" key={a.id}><span className="timeline-dot" /><div><div className="timeline-title"><StatusPill status={a.newStatus} /><span className="timeline-transition">{a.oldStatus} → {a.newStatus}</span></div><p>{a.changeReason}</p><div className="timeline-meta mono">{monoDate(a.loggedAt)} · {a.changedBy?.fullName || a.changedBy?.email || (a.changedBy?.auth0Id?.endsWith('@clients') ? 'Sistem (API)' : 'Administrator')}</div></div></div>)}</div> : <p className="muted empty-inline">Nu au fost înregistrate schimbări de status.</p>}
+            {audit.isLoading ? <Loading /> : audit.data?.length ? <div className="timeline">{audit.data.map((a: AuditLog) => <div className="timeline-item" key={a.id}><span className="timeline-dot" /><div><div className="timeline-title"><StatusPill status={a.newStatus} /><span className="timeline-transition">{a.oldStatus} → {a.newStatus}</span></div><p>{a.changeReason}</p><div className="timeline-meta mono">{monoDate(a.loggedAt)} · {a.changedBy?.fullName || 'Utilizator'}</div></div></div>)}</div> : <p className="muted empty-inline">Nu au fost înregistrate schimbări de status.</p>}
           </section>
         </div>
 

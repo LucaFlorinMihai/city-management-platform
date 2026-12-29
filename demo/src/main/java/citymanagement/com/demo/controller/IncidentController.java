@@ -50,13 +50,13 @@ public class IncidentController {
     }
 
     @GetMapping("/public")
-    public ResponseEntity<List<IncidentDTO>> getPublicIncidents() {
-        return ResponseEntity.ok(incidentService.getAllIncidentDTOs());
+    public ResponseEntity<List<IncidentDTO>> getPublicIncidents(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(visibleTo(jwt, incidentService.getAllIncidentDTOs()));
     }
 
     @GetMapping("/public/{id}")
-    public ResponseEntity<IncidentDTO> getPublicIncidentById(@PathVariable Long id) {
-        return ResponseEntity.ok(incidentService.getIncidentById(id));
+    public ResponseEntity<IncidentDTO> getPublicIncidentById(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(visibleTo(jwt, List.of(incidentService.getIncidentById(id))).getFirst());
     }
 
     @GetMapping("/filter")
@@ -64,8 +64,9 @@ public class IncidentController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long departmentId,
-            @RequestParam(required = false) String keyword) {
-        return ResponseEntity.ok(incidentService.filterIncidents(status, category, departmentId, keyword));
+            @RequestParam(required = false) String keyword,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(visibleTo(jwt, incidentService.filterIncidents(status, category, departmentId, keyword)));
     }
 
     @PostMapping
@@ -118,8 +119,10 @@ public class IncidentController {
     }
 
     @GetMapping("/department/{departmentId}")
-    public ResponseEntity<List<IncidentDTO>> getActiveIncidentsForDepartment(@PathVariable Long departmentId) {
-        return ResponseEntity.ok(incidentService.getActiveIncidentsForDepartment(departmentId));
+    public ResponseEntity<List<IncidentDTO>> getActiveIncidentsForDepartment(
+            @PathVariable Long departmentId,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(visibleTo(jwt, incidentService.getActiveIncidentsForDepartment(departmentId)));
     }
 
     @PatchMapping("/{id}/status")
@@ -143,7 +146,7 @@ public class IncidentController {
             @AuthenticationPrincipal Jwt jwt) {
         User user = authorizationService.requireUser(jwt);
         int impact = (body != null && body.get("impactLevel") != null) ? body.get("impactLevel") : 1;
-        return ResponseEntity.ok(incidentService.voteIncident(id, user.getAuth0Id(), impact));
+        return ResponseEntity.ok(visibleTo(jwt, List.of(incidentService.voteIncident(id, user.getAuth0Id(), impact))).getFirst());
     }
 
     @GetMapping("/{id}/audit")
@@ -155,9 +158,7 @@ public class IncidentController {
     public ResponseEntity<List<Comment>> getIncidentComments(
             @PathVariable Long id,
             @AuthenticationPrincipal Jwt jwt) {
-        boolean canSeeInternal = authorizationService.findOptionalUser(jwt)
-                .map(authorizationService::isStaff)
-                .orElse(false);
+        boolean canSeeInternal = isStaff(jwt);
 
         List<Comment> all = commentRepository.findByIncidentIdOrderByCreatedAtAsc(id);
         if (canSeeInternal) {
@@ -196,5 +197,16 @@ public class IncidentController {
                 .isInternal(isInternal)
                 .build();
         return ResponseEntity.ok(commentRepository.save(comment));
+    }
+
+    private boolean isStaff(Jwt jwt) {
+        return authorizationService.findOptionalUser(jwt)
+                .map(authorizationService::isStaff)
+                .orElse(false);
+    }
+
+    /** Doar personalul (OPERATOR, ADMIN) vede e-mailul celui care a raportat. */
+    private List<IncidentDTO> visibleTo(Jwt jwt, List<IncidentDTO> incidents) {
+        return isStaff(jwt) ? incidents : incidents.stream().map(IncidentDTO::withoutCitizenEmail).toList();
     }
 }

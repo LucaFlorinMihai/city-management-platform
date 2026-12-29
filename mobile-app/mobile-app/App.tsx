@@ -923,7 +923,7 @@ export default function App() {
                 {comments.map(c => (
                   <View key={c.id} style={styles.commentItem}>
                     <Text style={styles.commentAuthor}>
-                      {c.author?.fullName || c.author?.email || 'Utilizator'} · {formatShortDate(c.createdAt)}
+                      {c.author?.fullName || 'Utilizator'} · {formatShortDate(c.createdAt)}
                     </Text>
                     <Text style={styles.commentBody}>{c.commentText}</Text>
                   </View>

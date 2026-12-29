@@ -1,5 +1,6 @@
 package citymanagement.com.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -20,6 +21,7 @@ public class Incident {
 
     @ManyToOne
     @JoinColumn(name = "citizen_id")
+    @JsonIgnoreProperties(value = {"email", "auth0Id", "role"}, allowSetters = true)
     private User citizen;
 
     @ManyToOne

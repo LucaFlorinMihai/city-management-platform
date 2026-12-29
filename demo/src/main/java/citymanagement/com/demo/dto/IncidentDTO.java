@@ -16,4 +16,10 @@ public record IncidentDTO(
         LocalDateTime createdAt,
         Double latitude,
         Double longitude
-) {}
+) {
+    /** Varianta pentru public: fără adresa de e-mail a cetățeanului. */
+    public IncidentDTO withoutCitizenEmail() {
+        return new IncidentDTO(id, title, description, status, category, citizenId, null,
+                departmentId, departmentName, voteCount, createdAt, latitude, longitude);
+    }
+}
